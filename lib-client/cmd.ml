@@ -16,9 +16,7 @@ let command =
          ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->
-       Chat.Cli.protect (fun () ->
-         Option.iter log_file ~f:(fun filename ->
-           Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
+       Chat.Cli.run ?log_file (fun () ->
          match%bind Connection.connect ~host ~port with
          | Error error ->
            Log.Global.error_s
@@ -30,12 +28,7 @@ let command =
            Log.Global.flushed ()
          | Ok connection ->
            let user_quit = ref false in
-           List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
-             Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
-               don't_wait_for
-                 (let%bind () = Connection.close connection in
-                  Shutdown.shutdown 0;
-                  return ())));
+           Chat.Cli.on_shutdown ~cleanup:(fun () -> Connection.close connection);
            (* If the server drops us while the TUI is up, exit instead of hanging.
               (If [user_quit] is set, the TUI already returned and the close below
               is what closed the connection.) *)

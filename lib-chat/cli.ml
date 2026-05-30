@@ -17,3 +17,24 @@ let protect f =
     (* Wait for the shutdown initiated by [report_bug]. *)
     Deferred.never ()
 ;;
+
+let setup_log ?log_file () =
+  Log.Global.set_level `Info;
+  match log_file with
+  | Some filename -> Log.Global.set_output [ Log.Output.file `Sexp ~filename ]
+  | None -> Log.Global.set_output [ Log.Output.stderr () ]
+;;
+
+let run ?log_file f =
+  setup_log ?log_file ();
+  protect f
+;;
+
+let on_shutdown ~cleanup =
+  List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
+    Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
+      don't_wait_for
+        (let%bind () = cleanup () in
+         Shutdown.shutdown 0;
+         return ())))
+;;

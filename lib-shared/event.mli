@@ -1,5 +1,3 @@
-open! Import
-
 (** A locally-observed event on one side of a connection, surfaced to the TUI (or a test)
     after acks and protocol bookkeeping are handled. Roundtrip timing for sent messages is
     returned by [send], not reported here. *)

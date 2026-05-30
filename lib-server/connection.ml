@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 (* The server serves the chat RPCs over a websocket. It admits one client at a
    time: a client claims the single slot with [register], and a second client's
@@ -10,7 +9,7 @@ open! Async
 type t =
   { events : Event.t Pipe.Reader.t
   ; events_w : Event.t Pipe.Writer.t
-  ; current : Async.Rpc.Connection.t option ref
+  ; current : Rpc.Connection.t option ref
   ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
   }
 

@@ -1,13 +1,10 @@
-open! Core
-open! Async
-
 (* Run async bodies inside expect tests. *)
 module Expect_test_config = Async.Expect_test_config
 module Event = Shared.Event
 
 (* The websocket/RPC layers log connection teardown via the global log; silence
    it so it doesn't pollute these in-process expect tests. *)
-let () = Async.Log.Global.set_output []
+let () = Log.Global.set_output []
 let host = "127.0.0.1"
 let max_size = 1024
 

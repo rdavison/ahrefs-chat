@@ -1,6 +1,3 @@
-open! Import
-open! Async
-
 (* Alias the shared connection-event module before [open Bonsai_term] shadows
    [Event]. *)
 module Conn_event = Event

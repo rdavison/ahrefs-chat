@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 (* Close the connection and exit cleanly on SIGINT/SIGTERM (and restore the
    terminal, since bonsai_term was started with ~dispose). *)

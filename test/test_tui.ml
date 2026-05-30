@@ -1,4 +1,3 @@
-open! Core
 open Bonsai_test
 open Bonsai_term
 module Components = Shared.Components

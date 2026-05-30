@@ -1,6 +1,3 @@
-open! Core
-open! Async
-
 (* Spawns the real server binary as a subprocess, confirms it is still running
    after a grace period, then signals it and checks it shuts down cleanly (exit
    status 0, not killed by the default signal disposition).
@@ -31,13 +28,13 @@ let server_handles signal =
 ;;
 
 let%expect_test "the server stays up and exits cleanly on SIGTERM" =
-  let%bind () = server_handles Core.Signal.term in
+  let%bind () = server_handles Signal.term in
   [%expect {| stayed_up:true clean_exit:true |}];
   return ()
 ;;
 
 let%expect_test "the server stays up and exits cleanly on SIGINT" =
-  let%bind () = server_handles Core.Signal.int in
+  let%bind () = server_handles Signal.int in
   [%expect {| stayed_up:true clean_exit:true |}];
   return ()
 ;;

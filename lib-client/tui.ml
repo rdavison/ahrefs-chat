@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 let run connection ~server =
   Components.run

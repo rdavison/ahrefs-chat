@@ -1,6 +1,3 @@
-open! Import
-open! Async
-
 (* Alias the shared connection-event module before [open Bonsai_term] shadows
    [Event] with bonsai_term's own keyboard/mouse [Event]. *)
 module Conn_event = Event

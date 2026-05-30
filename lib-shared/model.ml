@@ -1,6 +1,3 @@
-open! Import
-open! Async
-
 (* The chat protocol is two RPCs, implemented by both peers so either side can
    send to the other:
 

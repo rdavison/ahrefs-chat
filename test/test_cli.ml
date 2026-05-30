@@ -1,6 +1,3 @@
-open! Core
-open! Async
-
 (* Drives the real built binary as a subprocess, so Command's [exit] is contained
    to the child. We assert on [-help] shape and error handling, which stay stable
    regardless of how server/client are eventually implemented. *)

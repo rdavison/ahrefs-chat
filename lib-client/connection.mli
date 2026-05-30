@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 (** The client-side connection endpoint, decoupled from the TUI so it can be driven
     directly by tests.

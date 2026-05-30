@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 (* The client opens a websocket to the server, builds a bidirectional RPC
    connection over it (so the server can dispatch messages back to us and we can
@@ -7,7 +6,7 @@ open! Async
    server answers [register] with an error, surfaced as a connect failure. *)
 
 type t =
-  { conn : Async.Rpc.Connection.t
+  { conn : Rpc.Connection.t
   ; events : Event.t Pipe.Reader.t
   }
 

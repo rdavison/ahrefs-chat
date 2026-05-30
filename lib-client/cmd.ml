@@ -1,5 +1,4 @@
 open! Import
-open! Async
 
 let command =
   Command.async
@@ -21,7 +20,7 @@ let command =
          Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
        match%bind Connection.connect ~host ~port with
        | Error error ->
-         Core.eprintf
+         eprintf
            "could not connect to %s:%d: %s\n%!"
            host
            port
@@ -38,6 +37,6 @@ let command =
            Tui.run connection ~server:(sprintf "%s:%d" host port)
          in
          let%bind () = Connection.close connection in
-         Core.printf "disconnected\n%!";
+         printf "disconnected\n%!";
          return ())
 ;;

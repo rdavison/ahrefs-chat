@@ -20,12 +20,10 @@ let command =
          Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
        match%bind Connection.connect ~host ~port with
        | Error error ->
-         eprintf
-           "could not connect to %s:%d: %s\n%!"
-           host
-           port
-           (Error.to_string_hum error);
-         return ()
+         Log.Global.error_s
+           [%message
+             "could not connect to server" (host : string) (port : int) (error : Error.t)];
+         Log.Global.flushed ()
        | Ok connection ->
          List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
            Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
@@ -37,6 +35,6 @@ let command =
            Tui.run connection ~server:(sprintf "%s:%d" host port)
          in
          let%bind () = Connection.close connection in
-         printf "disconnected\n%!";
-         return ())
+         Log.Global.info_s [%message "disconnected"];
+         Log.Global.flushed ())
 ;;

@@ -104,7 +104,7 @@ let run ~initial ~events ~send ~on_disconnect =
                   send_and_record ~model_var ~send string)
               ; set ""
               ]
-        | _ -> input_handler event
+        | Key_press _ | Mouse _ | Paste _ -> input_handler event
     in
     ~view, ~handler
   in

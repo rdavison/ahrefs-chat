@@ -36,7 +36,7 @@ let start ~port ~max_message_size =
             current := None;
             Log.Global.info_s [%message "client disconnected" (address : string)];
             emit Chat.Event.Peer_disconnected
-          | _ -> ());
+          | Some _ | None -> ());
         return (Ok ()))
   in
   let send_impl =

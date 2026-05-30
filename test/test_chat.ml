@@ -8,7 +8,6 @@ module Event = Shared.Event
 (* The websocket/RPC layers log connection teardown via the global log; silence
    it so it doesn't pollute these in-process expect tests. *)
 let () = Async.Log.Global.set_output []
-
 let host = "127.0.0.1"
 let max_size = 1024
 
@@ -17,12 +16,14 @@ let scrub_addr addr =
   match String.rsplit2 addr ~on:':' with
   | Some (h, _port) -> h ^ ":PORT"
   | None -> addr
+;;
 
 let render_event (ev : Event.t) =
   match ev with
   | Peer_connected addr -> sprintf "peer_connected %s" (scrub_addr addr)
   | Message_received { id; content } -> sprintf "recv id=%d %S" id content
   | Peer_disconnected -> "peer_disconnected"
+;;
 
 let show_events evs = List.iter evs ~f:(fun ev -> print_endline (render_event ev))
 
@@ -34,9 +35,9 @@ let collect reader =
     | `Result (`Ok ev) -> loop (ev :: acc)
   in
   loop []
+;;
 
-let connect_exn ~port =
-  Client.Connection.connect ~host ~port >>| Or_error.ok_exn
+let connect_exn ~port = Client.Connection.connect ~host ~port >>| Or_error.ok_exn
 
 (* ------------------------------------------------------------------ *)
 (* Connection lifecycle                                                *)
@@ -51,6 +52,7 @@ let%expect_test "a connecting client is observed by the server" =
   let%bind () = Client.Connection.close client in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 let%expect_test "a second client is rejected while the server is occupied" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -62,6 +64,7 @@ let%expect_test "a second client is rejected while the server is occupied" =
   let%bind () = Client.Connection.close first in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 let%expect_test "after a client disconnects the server resumes and accepts a new one" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -86,6 +89,7 @@ let%expect_test "after a client disconnects the server resumes and accepts a new
   in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 let%expect_test "the client observes the server disconnecting" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -93,13 +97,13 @@ let%expect_test "the client observes the server disconnecting" =
   let%bind () = Server.Connection.close server in
   let%bind client_events = collect (Client.Connection.events client) in
   show_events client_events;
-  [%expect
-    {|
+  [%expect {|
     peer_connected 127.0.0.1:PORT
     peer_disconnected
     |}];
   let%bind () = Client.Connection.close client in
   return ()
+;;
 
 let%expect_test "an unclean client drop is still observed as a disconnect by the server" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -108,13 +112,13 @@ let%expect_test "an unclean client drop is still observed as a disconnect by the
   let%bind () = Client.Connection.abort client in
   let%bind server_events = collect (Server.Connection.events server) in
   show_events server_events;
-  [%expect
-    {|
+  [%expect {|
     peer_connected 127.0.0.1:PORT
     peer_disconnected
     |}];
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 (* ------------------------------------------------------------------ *)
 (* Messaging                                                           *)
@@ -128,7 +132,9 @@ let%expect_test "a message delivers exact bytes and the sender sees a roundtrip 
   let%bind send_result = Client.Connection.send client payload in
   (match send_result with
    | Ok roundtrip ->
-     printf "sent ok, roundtrip_positive=%b\n" (Time_ns.Span.( > ) roundtrip Time_ns.Span.zero)
+     printf
+       "sent ok, roundtrip_positive=%b\n"
+       (Time_ns.Span.( > ) roundtrip Time_ns.Span.zero)
    | Error e -> printf "send failed: %s\n" (Error.to_string_hum e));
   let%bind server_events = collect (Server.Connection.events server) in
   List.iter server_events ~f:(fun ev ->
@@ -148,6 +154,7 @@ let%expect_test "a message delivers exact bytes and the sender sees a roundtrip 
   let%bind () = Client.Connection.close client in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 let%expect_test "acknowledgment works in both directions" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -160,14 +167,14 @@ let%expect_test "acknowledgment works in both directions" =
   printf "client->server: %s\n" (acked c2s);
   let%bind s2c = Server.Connection.send server "server to client" in
   printf "server->client: %s\n" (acked s2c);
-  [%expect
-    {|
+  [%expect {|
     client->server: acked
     server->client: acked
     |}];
   let%bind () = Client.Connection.close client in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 let%expect_test "message ids increase monotonically per sender" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
@@ -188,15 +195,20 @@ let%expect_test "message ids increase monotonically per sender" =
   let%bind () = Client.Connection.close client in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
 (* ------------------------------------------------------------------ *)
 (* Limits and failure modes                                            *)
 (* ------------------------------------------------------------------ *)
 
-let%expect_test "a message larger than max-message-size is rejected and closes the connection" =
+let%expect_test "a message larger than max-message-size is rejected and closes the \
+                 connection"
+  =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:8 in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
-  let%bind send_result = Client.Connection.send client "this is much longer than eight bytes" in
+  let%bind send_result =
+    Client.Connection.send client "this is much longer than eight bytes"
+  in
   (match send_result with
    | Ok (_ : Time_ns.Span.t) -> print_endline "unexpectedly accepted"
    | Error e -> printf "rejected: %s\n" (Error.to_string_hum e));
@@ -211,8 +223,11 @@ let%expect_test "a message larger than max-message-size is rejected and closes t
   let%bind () = Client.Connection.close client in
   let%bind () = Server.Connection.close server in
   return ()
+;;
 
-let%expect_test "an unacknowledged message is reported as failed, never partially delivered" =
+let%expect_test "an unacknowledged message is reported as failed, never partially \
+                 delivered"
+  =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   (* Tear the server down, then attempt a send that can never be acked. *)
@@ -224,3 +239,4 @@ let%expect_test "an unacknowledged message is reported as failed, never partiall
   [%expect {| send failed (all-or-nothing) |}];
   let%bind () = Client.Connection.close client in
   return ()
+;;

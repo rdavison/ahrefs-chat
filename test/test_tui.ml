@@ -13,6 +13,7 @@ let show ?(width = 40) ?(height = 6) screen =
       (fun ~dimensions:_ (local_ _graph) -> Bonsai.return (Components.render screen))
   in
   Handle.show handle
+;;
 
 let%expect_test "before a client connects, the screen is frozen on a waiting message" =
   show { Components.Screen.status = Waiting; transcript = [] };
@@ -26,6 +27,7 @@ let%expect_test "before a client connects, the screen is frozen on a waiting mes
     │                                        │
     └────────────────────────────────────────┘
     |}]
+;;
 
 let%expect_test "a connected conversation shows messages with roundtrips and no borders" =
   show
@@ -45,3 +47,4 @@ let%expect_test "a connected conversation shows messages with roundtrips and no 
     │                                        │
     └────────────────────────────────────────┘
     |}]
+;;

@@ -2,7 +2,15 @@
  (name chat_test)
  (inline_tests
   (deps ../exe/main.exe))
- (libraries core async core_unix.signal_unix shared client server bonsai_term
-   bonsai_term_test bonsai_test)
+ (libraries
+  core
+  async
+  core_unix.signal_unix
+  shared
+  client
+  server
+  bonsai_term
+  bonsai_term_test
+  bonsai_test)
  (preprocess
   (pps ppx_jane)))

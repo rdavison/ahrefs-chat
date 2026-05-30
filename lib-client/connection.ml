@@ -47,14 +47,19 @@ let connect ~host ~port =
        Pipe.close events_w;
        return (Error (Error.of_exn exn))
      | Ok conn ->
+       let server = sprintf "%s:%d" host port in
        (match%bind Rpc.Rpc.dispatch Model.register conn () with
-        | (Error error | Ok (Error error)) ->
+        | Error error | Ok (Error error) ->
+          Log.Global.info_s
+            [%message "connect rejected" (server : string) (error : Error.t)];
           let%map () = Rpc.Connection.close conn in
           Pipe.close events_w;
           Error error
         | Ok (Ok ()) ->
-          emit (Event.Peer_connected (sprintf "%s:%d" host port));
+          Log.Global.info_s [%message "connected to server" (server : string)];
+          emit (Event.Peer_connected server);
           upon (Rpc.Connection.close_finished conn) (fun () ->
+            Log.Global.info_s [%message "disconnected from server" (server : string)];
             emit Event.Peer_disconnected;
             if not (Pipe.is_closed events_w) then Pipe.close events_w);
           return (Ok { conn; events })))

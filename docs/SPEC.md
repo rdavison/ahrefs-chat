@@ -21,33 +21,38 @@ Requirements:
 # Project directory organization
 
 lib-shared/
-  import.ml
-  model.ml
-  components.ml
+  import.ml      # re-exports Core (+ Shared) for the rest of the library
+  model.ml       # the RPC wire protocol (register, send_message)
+  event.ml       # locally-observed connection events (Peer_connected, ...)
+  components.ml  # shared bonsai_term TUI: Screen model, render, interactive run
   dune
 lib-client/
   import.ml
-  tui.ml
-  cmd.ml
+  connection.ml  # Client.Connection: dial server, bidirectional RPC, send/events
+  tui.ml         # thin wrapper over Components.run
+  cmd.ml         # Core.Command entry: connect + signals + TUI
   dune
 lib-server/
   import.ml
-  tui.ml
-  cmd.ml
+  connection.ml  # Server.Connection: serve RPC-over-websocket, one client at a time
+  tui.ml         # thin wrapper over Components.run
+  cmd.ml         # Core.Command entry: start + signals + TUI
   dune
 exe/
-  main.ml
+  main.ml        # single binary; client/server subcommands; log setup
+  dune
+test/            # async integration + CLI + signal + TUI-render expect tests
   dune
 
 # Technical decisions common to both client and server
 
 * OCaml version 5.2.x — specifically **OxCaml** `5.2.0+ox` (Jane Street's OCaml fork). `bonsai_term` requires OxCaml (it depends on `unboxed_datatypes` and `notty-community.0.2.4+ox`); there is no stock-OCaml build path.
 * opam repository: the **OxCaml** opam repo (https://github.com/oxcaml/opam-repository) — this is where Jane Street publishes `bonsai`, `bonsai_term`, and the `+ox` dependencies for the OxCaml toolchain. (The plain https://github.com/janestreet/opam-repository does not carry `bonsai_term`.) Switch created with: `opam switch create . 5.2.0+ox --repos ox=git+https://github.com/oxcaml/opam-repository.git,default`
-* Dependencies: dune, core, core_unix, async, ppx_jane, bonsai, bonsai_term, websocket-async, ppx_expect
-* All modules should have a .mli file exposing and documenting the public interface
-* Wire protocol uses binprot over WebSocket binary frames; no additional handshake beyond the WebSocket upgrade
-* Dockerfile running a recent debian distribution
-* Structured logs written to stderr (captured by Docker / systemd; no syslog dependency)
+* Dependencies: dune, core, core_unix, async, ppx_jane, ppx_expect, bonsai, bonsai_term, bonsai_term_components (textbox), async_rpc_websocket, cohttp_async_websocket, async_websocket, async_rpc_kernel, uri
+* All modules should have a .mli file exposing and documenting the public interface (except `import.ml` re-export modules and the `main.ml` entry point, by convention)
+* Wire protocol: **Async RPC carried over a WebSocket** (`async_rpc_websocket` on the server; `cohttp_async_websocket` + `async_websocket` + `Rpc.Connection.create` on the client). Async RPC is binprot under the hood. The connection is bidirectional — both peers implement the RPCs — so either side can send and be acknowledged. See the Data model section.
+* Dockerfile running a recent debian distribution (builds OxCaml + the project)
+* Structured logs written via `Async.Log.Global` to stderr by default (captured by Docker / systemd); `-log-file FILE` redirects them to a file, which keeps the interactive TUI screen clean. No syslog dependency.
 * Single binary that can be started in client or server mode
 * CLI built with Core.Command
 * TUI built with bonsai_term (https://github.com/janestreet/bonsai_term)
@@ -61,25 +66,49 @@ exe/
 
 # Data model
 
-Wire messages are serialized with binprot:
+The wire protocol is two Async RPCs (`lib-shared/model.ml`), implemented by **both**
+peers so either side can send to the other over one bidirectional connection:
 
 ```ocaml
-type message =
-  | Chat of { id: int; timestamp: float; content: bytes }
-  | Ack  of { id: int; roundtrip_ns: int64 }
-  | Event of { kind: [ `Connected of string | `Disconnected ] }
+(* A connecting client claims the server's single session slot. The response is
+   [Error] when the server is already serving someone else ("server busy"). *)
+val register : (unit, unit Or_error.t) Rpc.Rpc.t
+
+(* Deliver one message. The RPC *response* is the acknowledgment, and the dispatch
+   duration is the roundtrip time the sender shows. The payload is a raw byte
+   string, so the protocol makes no assumptions about message contents. *)
+val send_message : (string, unit Or_error.t) Rpc.Rpc.t
 ```
 
-* `Chat`: a user-typed message. `id` is a monotonically increasing counter per sender. `content` is raw bytes (no encoding assumptions).
-* `Ack`: sent by the receiver in response to each `Chat`. `roundtrip_ns` is filled in by the original sender when the ack arrives.
-* `Event`: lifecycle notification. `Connected` carries the remote IP/host string. `Disconnected` is sent as a best-effort close message before the connection drops.
+* **Ack & roundtrip** fall out of RPC: the `send_message` response *is* the
+  acknowledgment, and the dispatch duration *is* the roundtrip — no manual ack
+  matching, message ids, or framing.
+* **Server busy / size limit**: `register` returns an error when occupied;
+  `send_message`'s server-side implementation returns `Error "message exceeds
+  max-message-size"` and closes the connection for oversized messages.
+* **Disconnect** is observed via `Rpc.Connection.close_finished` (same for clean
+  and unclean drops).
+
+Each side surfaces what it observes as an `Event.t` (`lib-shared/event.ml`),
+consumed by the TUI:
+
+```ocaml
+type t =
+  | Peer_connected of string                       (* peer ip/host *)
+  | Message_received of { id : int; content : string }  (* id = receive index *)
+  | Peer_disconnected
+```
+
+The TUI's on-screen state is `Components.Screen.t`: a `status` (Waiting /
+Connected / Disconnected) plus a `transcript` of messages (each with an optional
+roundtrip string shown next to one's own messages).
 
 # Failure modes
 
 * **Connection refused** (client tries to connect, server not running): client prints an error and exits.
-* **Second client connects while server is occupied**: server rejects the new WebSocket connection immediately with a "server busy" close frame; existing session is unaffected.
-* **Unclean disconnect** (process crash, network drop, SIGKILL): Async surfaces a read/write error on the pipe; both sides treat this identically to a clean disconnect — show a disconnection message.
-* **Corrupted binprot frame**: treat as fatal for the connection — log the error, close the connection, show a disconnection message.
+* **Second client connects while server is occupied**: the server accepts the websocket/RPC connection but answers the client's `register` RPC with `Error "server busy"`; the client surfaces this as a connect failure. The existing session is unaffected.
+* **Unclean disconnect** (process crash, network drop, SIGKILL): the RPC layer's `close_finished` fires; both sides treat this identically to a clean disconnect — show a disconnection message.
+* **Corrupted / undecodable RPC traffic**: handled by the Async RPC layer, which closes the connection; surfaced as a disconnect.
 * **Message exceeds size limit**: server rejects the message, closes the connection.
 * **Messages in flight at disconnect**: all-or-nothing — no partial delivery, no retry. A message with no ack received is silently dropped.
 

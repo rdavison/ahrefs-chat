@@ -17,7 +17,7 @@ module Screen : sig
     { sender : [ `Me | `Peer ]
     ; content : string
     ; roundtrip : string option
-        (** roundtrip time shown next to one's own acknowledged messages *)
+    (** roundtrip time shown next to one's own acknowledged messages *)
     }
 
   type status =
@@ -31,15 +31,14 @@ module Screen : sig
     }
 end
 
-(** Render a screen. The conversation area is borderless (per spec): a status
-    line followed by the transcript. *)
+(** Render a screen. The conversation area is borderless (per spec): a status line
+    followed by the transcript. *)
 val render : Screen.t -> View.t
 
-(** Run the interactive chat TUI until the user quits (Ctrl-C). Incoming
-    [events] update the transcript and connection status; pressing Enter sends
-    the input box contents via [send] and records the roundtrip. [on_disconnect]
-    is the status to show when the peer leaves (the server resumes [Waiting]; the
-    client shows a [Disconnected] message). *)
+(** Run the interactive chat TUI until the user quits (Ctrl-C). Incoming [events] update
+    the transcript and connection status; pressing Enter sends the input box contents via
+    [send] and records the roundtrip. [on_disconnect] is the status to show when the peer
+    leaves (the server resumes [Waiting]; the client shows a [Disconnected] message). *)
 val run
   :  initial:Screen.t
   -> events:Conn_event.t Pipe.Reader.t

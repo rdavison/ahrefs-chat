@@ -10,8 +10,15 @@ let command =
          "-port"
          (optional_with_default 8080 int)
          ~doc:"PORT server port (default 8080)"
+     and log_file =
+       flag
+         "-log-file"
+         (optional string)
+         ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->
+       Option.iter log_file ~f:(fun filename ->
+         Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
        match%bind Connection.connect ~host ~port with
        | Error error ->
          Core.eprintf

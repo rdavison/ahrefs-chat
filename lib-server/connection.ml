@@ -31,11 +31,13 @@ let start ~port ~max_message_size =
       | None ->
         current := Some conn;
         recv_id := 0;
+        Log.Global.info_s [%message "client connected" (address : string)];
         emit (Event.Peer_connected address);
         upon (Rpc.Connection.close_finished conn) (fun () ->
           match !current with
           | Some active when phys_equal active conn ->
             current := None;
+            Log.Global.info_s [%message "client disconnected" (address : string)];
             emit Event.Peer_disconnected
           | _ -> ());
         return (Ok ()))
@@ -44,6 +46,11 @@ let start ~port ~max_message_size =
     Rpc.Rpc.implement Model.send_message (fun (conn, _address) content ->
       if String.length content > max_message_size
       then (
+        Log.Global.info_s
+          [%message
+            "rejected oversized message"
+              ~length:(String.length content : int)
+              (max_message_size : int)];
         (* Flush this error response before tearing the connection down, so the
            sender sees the reason rather than a bare "connection closed". *)
         don't_wait_for
@@ -71,6 +78,11 @@ let start ~port ~max_message_size =
         conn, Socket.Address.Inet.to_string address)
       ()
   in
+  Log.Global.info_s
+    [%message
+      "server listening"
+        ~port:(Cohttp_async.Server.listening_on http_server : int)
+        (max_message_size : int)];
   { events; events_w; current; http_server }
 ;;
 

@@ -28,13 +28,16 @@ let server_handles signal =
     ());
   let%map { Process.Output.exit_status; _ } = wait in
   printf "stayed_up:%b clean_exit:%b\n" stayed_up (Result.is_ok exit_status)
+;;
 
 let%expect_test "the server stays up and exits cleanly on SIGTERM" =
   let%bind () = server_handles Core.Signal.term in
   [%expect {| stayed_up:true clean_exit:true |}];
   return ()
+;;
 
 let%expect_test "the server stays up and exits cleanly on SIGINT" =
   let%bind () = server_handles Core.Signal.int in
   [%expect {| stayed_up:true clean_exit:true |}];
   return ()
+;;

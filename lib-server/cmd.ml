@@ -21,8 +21,15 @@ let command =
          "-max-message-size"
          (optional_with_default 65536 int)
          ~doc:"BYTES maximum allowed message size (default 65536)"
+     and log_file =
+       flag
+         "-log-file"
+         (optional string)
+         ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->
+       Option.iter log_file ~f:(fun filename ->
+         Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
        let%bind connection = Connection.start ~port ~max_message_size in
        install_signal_handlers ~shutdown:(fun () ->
          don't_wait_for

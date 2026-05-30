@@ -1,0 +1,70 @@
+# One-on-one chat — built on OxCaml on a recent Debian.
+#
+# Note: this image compiles the OxCaml compiler and the Jane Street dependency
+# tree (bonsai, async, cohttp, ...) from source, so the first build takes a
+# while. It is a single stage on purpose: the native binary links several system
+# shared libraries (openssl, gmp, libev, zlib), and keeping the build image as
+# the runtime image guarantees they are all present.
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# System build + runtime dependencies.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+       bubblewrap \
+       build-essential \
+       ca-certificates \
+       curl \
+       git \
+       libev-dev \
+       libgmp-dev \
+       libssl-dev \
+       m4 \
+       opam \
+       pkg-config \
+       rsync \
+       unzip \
+       zlib1g-dev \
+  && rm -rf /var/lib/apt/lists/*
+
+# Initialize opam (no sandbox: we are already inside a container) and create the
+# OxCaml switch from the OxCaml opam repository.
+RUN opam init --bare --disable-sandboxing -y \
+  && opam switch create 5.2.0+ox \
+       --repos ox=git+https://github.com/oxcaml/opam-repository.git,default -y
+
+WORKDIR /app
+
+# Sources (see .dockerignore for what is excluded).
+COPY dune-project ./
+COPY lib-shared lib-shared
+COPY lib-client lib-client
+COPY lib-server lib-server
+COPY exe exe
+
+# Install dependencies, build, and stage the single binary.
+RUN opam install -y \
+       async \
+       async_rpc_kernel \
+       async_rpc_websocket \
+       async_websocket \
+       bonsai \
+       bonsai_term \
+       bonsai_term_components \
+       cohttp_async_websocket \
+       core \
+       core_unix \
+       dune \
+       ppx_expect \
+       ppx_jane \
+       uri \
+  && opam exec -- dune build exe/main.exe \
+  && cp _build/default/exe/main.exe /usr/local/bin/ahrefs-chat
+
+EXPOSE 8080
+
+# Default to server mode on 8080. For client mode, override the command, e.g.:
+#   docker run --rm -it <image> client <host> -port 8080
+ENTRYPOINT ["/usr/local/bin/ahrefs-chat"]
+CMD ["server", "-port", "8080"]

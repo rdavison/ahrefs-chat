@@ -12,6 +12,7 @@ let main_exe = "../exe/main.exe"
 let run args =
   let%bind process = Process.create_exn ~prog:main_exe ~args () in
   Process.collect_output_and_wait process
+;;
 
 let%expect_test "top level lists the client and server subcommands" =
   let%bind { Process.Output.stdout; _ } = run [ "-help" ] in
@@ -19,6 +20,7 @@ let%expect_test "top level lists the client and server subcommands" =
   printf "client:%b server:%b\n" (has "client") (has "server");
   [%expect {| client:true server:true |}];
   return ()
+;;
 
 let%expect_test "server -help documents -port and -max-message-size with defaults" =
   let%bind { Process.Output.stdout; _ } = run [ "server"; "-help" ] in
@@ -31,6 +33,7 @@ let%expect_test "server -help documents -port and -max-message-size with default
     (has "65536");
   [%expect {| port_flag:true size_flag:true port_default:true size_default:true |}];
   return ()
+;;
 
 let%expect_test "client -help documents the HOST argument and -port" =
   let%bind { Process.Output.stdout; _ } = run [ "client"; "-help" ] in
@@ -38,16 +41,22 @@ let%expect_test "client -help documents the HOST argument and -port" =
   printf "host_arg:%b port_flag:%b\n" (has "HOST") (has "-port");
   [%expect {| host_arg:true port_flag:true |}];
   return ()
+;;
 
 let%expect_test "client with no host is a usage error" =
   let%bind { Process.Output.stderr; exit_status; _ } = run [ "client" ] in
   let nonzero = Result.is_error exit_status in
-  printf "nonzero_exit:%b mentions_host:%b\n" nonzero (String.is_substring stderr ~substring:"HOST");
+  printf
+    "nonzero_exit:%b mentions_host:%b\n"
+    nonzero
+    (String.is_substring stderr ~substring:"HOST");
   [%expect {| nonzero_exit:true mentions_host:true |}];
   return ()
+;;
 
 let%expect_test "an unknown subcommand is an error" =
   let%bind { Process.Output.exit_status; _ } = run [ "frobnicate" ] in
   printf "nonzero_exit:%b\n" (Result.is_error exit_status);
   [%expect {| nonzero_exit:true |}];
   return ()
+;;

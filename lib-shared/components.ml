@@ -60,8 +60,7 @@ let apply_event ~on_disconnect (screen : Screen.t) (event : Conn_event.t) : Scre
   | Peer_disconnected -> { screen with status = on_disconnect }
   | Message_received { content; _ } ->
     { screen with
-      transcript =
-        screen.transcript @ [ { sender = `Peer; content; roundtrip = None } ]
+      transcript = screen.transcript @ [ { sender = `Peer; content; roundtrip = None } ]
     }
 ;;
 
@@ -89,9 +88,7 @@ let run ~initial ~events ~send ~on_disconnect =
        Bonsai.Expert.Var.update model_var ~f:(fun screen ->
          apply_event ~on_disconnect screen event)));
   let app ~dimensions:(_ : Dimensions.t Bonsai.t) (local_ graph) =
-    let textbox =
-      Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph
-    in
+    let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
     let view =
       let%arr { Bonsai_tui_textbox.view = input_view; _ } = textbox
       and model = Bonsai.Expert.Var.value model_var in

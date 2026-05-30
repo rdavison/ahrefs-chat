@@ -1,5 +1,7 @@
 (library
  (name server)
+ (flags
+  (:standard -open Core -open Async))
  (libraries core async shared bonsai_term async_rpc_websocket)
  (preprocess
   (pps ppx_jane)))

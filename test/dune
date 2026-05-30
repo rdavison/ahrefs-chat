@@ -1,5 +1,7 @@
 (library
  (name chat_test)
+ (flags
+  (:standard -open Core -open Async))
  (inline_tests
   (deps ../exe/main.exe))
  (libraries

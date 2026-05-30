@@ -1,5 +1,7 @@
 (library
  (name client)
+ (flags
+  (:standard -open Core -open Async))
  (libraries
   core
   async

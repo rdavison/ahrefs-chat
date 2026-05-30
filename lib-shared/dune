@@ -1,5 +1,7 @@
 (library
  (name shared)
+ (flags
+  (:standard -open Core -open Async))
  (libraries core async bonsai_term bonsai_term_components.textbox)
  (inline_tests)
  (preprocess

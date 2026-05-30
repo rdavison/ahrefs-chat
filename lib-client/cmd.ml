@@ -29,13 +29,27 @@ let command =
                  (error : Error.t)];
            Log.Global.flushed ()
          | Ok connection ->
+           let user_quit = ref false in
            List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
              Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
                don't_wait_for
                  (let%bind () = Connection.close connection in
                   Shutdown.shutdown 0;
                   return ())));
+           (* If the server drops us while the TUI is up, exit instead of hanging.
+              (If [user_quit] is set, the TUI already returned and the close below
+              is what closed the connection.) *)
+           don't_wait_for
+             (let%bind () = Connection.closed connection in
+              if !user_quit
+              then return ()
+              else (
+                Log.Global.info_s [%message "server disconnected"];
+                let%bind () = Log.Global.flushed () in
+                Shutdown.shutdown 0;
+                return ()));
            let%bind tui_result = Tui.run connection ~server:(sprintf "%s:%d" host port) in
+           user_quit := true;
            (match tui_result with
             | Ok () -> ()
             | Error error ->

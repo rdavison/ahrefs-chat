@@ -9,6 +9,7 @@ type t =
   }
 
 let events t = t.events
+let closed t = Rpc.Connection.close_finished t.conn
 
 let connect ~host ~port =
   let uri = Uri.make ~scheme:"ws" ~host ~port ~path:"/" () in

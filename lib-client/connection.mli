@@ -1,8 +1,5 @@
 (** The client-side connection endpoint, decoupled from the TUI so it can be driven
-    directly by tests.
-
-    All functions are currently stubbed; behavior is specified by the tests in
-    [test/test_chat.ml]. *)
+    directly by tests. *)
 
 type t
 
@@ -12,6 +9,9 @@ val connect : host:string -> port:int -> t Or_error.t Deferred.t
 
 (** Stream of locally-observed events: connected, messages arrive, server disconnects. *)
 val events : t -> Chat.Event.t Pipe.Reader.t
+
+(** Determined when the connection has closed (e.g. the server disconnected). *)
+val closed : t -> unit Deferred.t
 
 (** Send a message to the server. Resolves with the acknowledgment roundtrip time, or an
     error if the send could not be acknowledged (all-or-nothing: never partially

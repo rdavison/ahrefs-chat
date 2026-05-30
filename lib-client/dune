@@ -6,7 +6,7 @@
   core
   async
   async_rpc_kernel
-  shared
+  chat
   bonsai_term
   uri
   cohttp_async_websocket

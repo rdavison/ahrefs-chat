@@ -1,5 +1,3 @@
-open! Import
-
 (** The client-side connection endpoint, decoupled from the TUI so it can be driven
     directly by tests.
 
@@ -13,7 +11,7 @@ type t
 val connect : host:string -> port:int -> t Or_error.t Deferred.t
 
 (** Stream of locally-observed events: connected, messages arrive, server disconnects. *)
-val events : t -> Event.t Pipe.Reader.t
+val events : t -> Chat.Event.t Pipe.Reader.t
 
 (** Send a message to the server. Resolves with the acknowledgment roundtrip time, or an
     error if the send could not be acknowledged (all-or-nothing: never partially

@@ -20,21 +20,19 @@ Requirements:
 
 # Project directory organization
 
-lib-shared/
+lib-chat/        # the shared "chat" library (module Chat)
   model.ml       # the RPC wire protocol (register, send_message)
   event.ml       # locally-observed connection events (Peer_connected, ...)
   components.ml  # shared bonsai_term TUI: Screen model, render, interactive run
   dune
 lib-client/
-  import.ml      # re-exports the shared library (include Shared)
   connection.ml  # Client.Connection: dial server, bidirectional RPC, send/events
-  tui.ml         # thin wrapper over Components.run
+  tui.ml         # thin wrapper over Chat.Components.run
   cmd.ml         # Core.Command entry: connect + signals + TUI
   dune
 lib-server/
-  import.ml      # re-exports the shared library (include Shared)
   connection.ml  # Server.Connection: serve RPC-over-websocket, one client at a time
-  tui.ml         # thin wrapper over Components.run
+  tui.ml         # thin wrapper over Chat.Components.run
   cmd.ml         # Core.Command entry: start + signals + TUI
   dune
 exe/
@@ -48,8 +46,8 @@ test/            # async integration + CLI + signal + TUI-render expect tests
 * OCaml version 5.2.x — specifically **OxCaml** `5.2.0+ox` (Jane Street's OCaml fork). `bonsai_term` requires OxCaml (it depends on `unboxed_datatypes` and `notty-community.0.2.4+ox`); there is no stock-OCaml build path.
 * opam repository: the **OxCaml** opam repo (https://github.com/oxcaml/opam-repository) — this is where Jane Street publishes `bonsai`, `bonsai_term`, and the `+ox` dependencies for the OxCaml toolchain. (The plain https://github.com/janestreet/opam-repository does not carry `bonsai_term`.) Switch created with: `opam switch create . 5.2.0+ox --repos ox=git+https://github.com/oxcaml/opam-repository.git,default`
 * Dependencies: dune, core, core_unix, async, ppx_jane, ppx_expect, bonsai, bonsai_term, bonsai_term_components (textbox), async_rpc_websocket, cohttp_async_websocket, async_websocket, async_rpc_kernel, uri
-* All modules should have a .mli file exposing and documenting the public interface (except `import.ml` re-export modules and the `main.ml` entry point, by convention)
-* `Core` and `Async` are opened in every module via dune `(flags (:standard -open Core -open Async))`; modules do not open them (or qualify with `Core.`/`Async.`) explicitly. `lib-client`/`lib-server` keep an `import.ml` (`include Shared`) opened as `Import` to bring the shared modules into scope.
+* All modules should have a .mli file exposing and documenting the public interface (except the `main.ml` entry point, by convention)
+* `Core` and `Async` are opened in every module via dune `(flags (:standard -open Core -open Async))`; modules do not open them (or qualify with `Core.`/`Async.`) explicitly. The shared library is `lib-chat` (module `Chat`); client/server code references it qualified (`Chat.Event`, `Chat.Model`, `Chat.Components`).
 * Wire protocol: **Async RPC carried over a WebSocket** (`async_rpc_websocket` on the server; `cohttp_async_websocket` + `async_websocket` + `Rpc.Connection.create` on the client). Async RPC is binprot under the hood. The connection is bidirectional — both peers implement the RPCs — so either side can send and be acknowledged. See the Data model section.
 * Dockerfile running a recent debian distribution (builds OxCaml + the project)
 * Structured logs written via `Async.Log.Global` to stderr by default (captured by Docker / systemd); `-log-file FILE` redirects them to a file, which keeps the interactive TUI screen clean. No syslog dependency.

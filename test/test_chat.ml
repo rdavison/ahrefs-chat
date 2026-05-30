@@ -1,6 +1,6 @@
 (* Run async bodies inside expect tests. *)
 module Expect_test_config = Async.Expect_test_config
-module Event = Shared.Event
+module Event = Chat.Event
 
 (* The websocket/RPC layers log connection teardown via the global log; silence
    it so it doesn't pollute these in-process expect tests. *)

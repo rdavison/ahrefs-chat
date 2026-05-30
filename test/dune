@@ -8,7 +8,7 @@
   core
   async
   core_unix.signal_unix
-  shared
+  chat
   client
   server
   bonsai_term

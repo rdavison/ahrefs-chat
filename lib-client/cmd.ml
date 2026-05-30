@@ -1,5 +1,3 @@
-open! Import
-
 let command =
   Command.async
     ~summary:"run in client mode: connect to a chat server"

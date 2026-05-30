@@ -1,5 +1,3 @@
-open! Import
-
 (** The server-side connection endpoint, decoupled from the TUI so it can be driven
     directly by tests. Accepts at most one client at a time; a second client attempting to
     connect is rejected (see {!Client.Connection.connect}).
@@ -19,7 +17,7 @@ val port : t -> int
 
 (** Stream of locally-observed events: client connects, messages arrive, client
     disconnects, repeated across successive client sessions. *)
-val events : t -> Event.t Pipe.Reader.t
+val events : t -> Chat.Event.t Pipe.Reader.t
 
 (** Send a message to the currently-connected client. Resolves with the acknowledgment
     roundtrip time, or an error if there is no peer or the send could not be acknowledged

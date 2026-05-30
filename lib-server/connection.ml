@@ -1,5 +1,3 @@
-open! Import
-
 (* The server serves the chat RPCs over a websocket. It admits one client at a
    time: a client claims the single slot with [register], and a second client's
    [register] is answered with "server busy". Because the RPC connection is
@@ -7,8 +5,8 @@ open! Import
    dispatch messages to the connected client and measure their roundtrip. *)
 
 type t =
-  { events : Event.t Pipe.Reader.t
-  ; events_w : Event.t Pipe.Writer.t
+  { events : Chat.Event.t Pipe.Reader.t
+  ; events_w : Chat.Event.t Pipe.Writer.t
   ; current : Rpc.Connection.t option ref
   ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
   }
@@ -24,25 +22,25 @@ let start ~port ~max_message_size =
     if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
   in
   let register_impl =
-    Rpc.Rpc.implement Model.register (fun (conn, address) () ->
+    Rpc.Rpc.implement Chat.Model.register (fun (conn, address) () ->
       match !current with
       | Some _ -> return (Or_error.error_string "server busy")
       | None ->
         current := Some conn;
         recv_id := 0;
         Log.Global.info_s [%message "client connected" (address : string)];
-        emit (Event.Peer_connected address);
+        emit (Chat.Event.Peer_connected address);
         upon (Rpc.Connection.close_finished conn) (fun () ->
           match !current with
           | Some active when phys_equal active conn ->
             current := None;
             Log.Global.info_s [%message "client disconnected" (address : string)];
-            emit Event.Peer_disconnected
+            emit Chat.Event.Peer_disconnected
           | _ -> ());
         return (Ok ()))
   in
   let send_impl =
-    Rpc.Rpc.implement Model.send_message (fun (conn, _address) content ->
+    Rpc.Rpc.implement Chat.Model.send_message (fun (conn, _address) content ->
       if String.length content > max_message_size
       then (
         Log.Global.info_s
@@ -60,7 +58,7 @@ let start ~port ~max_message_size =
       else (
         let id = !recv_id in
         incr recv_id;
-        emit (Event.Message_received { id; content });
+        emit (Chat.Event.Message_received { id; content });
         return (Ok ())))
   in
   let implementations =
@@ -90,7 +88,7 @@ let send t content =
   | None -> return (Or_error.error_string "no client connected")
   | Some conn ->
     let started = Time_ns.now () in
-    (match%map Rpc.Rpc.dispatch Model.send_message conn content with
+    (match%map Rpc.Rpc.dispatch Chat.Model.send_message conn content with
      | Error error -> Error error
      | Ok (Error error) -> Error error
      | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started))

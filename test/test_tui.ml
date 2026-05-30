@@ -1,6 +1,6 @@
 open Bonsai_test
 open Bonsai_term
-module Components = Shared.Components
+module Components = Chat.Components
 
 (* Render a static screen and print it (the surrounding box is drawn by the test
    harness, not by our component). *)

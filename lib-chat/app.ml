@@ -15,15 +15,27 @@ let send_and_record ~model_var ~send content =
       }))
 ;;
 
-let run ~initial ~events ~send ~on_disconnect =
+let run ~initial ~events ~send ~on_disconnect ~stop =
   let model_var = Bonsai.Expert.Var.create initial in
   (* Bridge incoming connection events into the Bonsai model. *)
   don't_wait_for
     (Pipe.iter_without_pushback events ~f:(fun event ->
        Bonsai.Expert.Var.update model_var ~f:(fun screen ->
          Screen.apply_event ~on_disconnect screen event)));
-  let app ~dimensions:(_dimensions : Dimensions.t Bonsai.t) (local_ graph) =
+  (* [stop] (e.g. the peer disconnecting) asks the TUI to exit; surface it as a
+     Bonsai value so the app can run the [exit] effect. *)
+  let stop_var = Bonsai.Expert.Var.create false in
+  upon stop (fun () -> Bonsai.Expert.Var.set stop_var true);
+  let app ~exit ~dimensions:(_dimensions : Dimensions.t Bonsai.t) (local_ graph) =
     let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
+    (* Exit once [stop] fires — after a display, so the final status is shown. *)
+    Bonsai.Edge.on_change
+      ~trigger:`After_display
+      ~equal:Bool.equal
+      (Bonsai.Expert.Var.value stop_var)
+      ~callback:
+        (Bonsai.return (fun should_stop -> if should_stop then exit () else Effect.Ignore))
+      graph;
     let view =
       let%arr textbox
       and model = Bonsai.Expert.Var.value model_var in
@@ -35,6 +47,11 @@ let run ~initial ~events ~send ~on_disconnect =
       in
       fun (event : Event.t) ->
         match event with
+        (* Ctrl-C quits (matching bonsai_term's own [start]). *)
+        | Key_press { key = ASCII ('C' | 'c'); mods = [ Ctrl ] } -> exit ()
+        | Key_press { key = Uchar uchar; mods = [ Ctrl ] }
+          when Uchar.equal (Uchar.of_char 'C') uchar
+               || Uchar.equal (Uchar.of_char 'c') uchar -> exit ()
         | Key_press { key = Enter; mods = _mods } ->
           if String.is_empty string
           then Effect.Ignore
@@ -44,11 +61,10 @@ let run ~initial ~events ~send ~on_disconnect =
                   send_and_record ~model_var ~send string)
               ; set ""
               ]
-        (* Anything other than Enter: hand off to the textbox's own handler. The
-           [_] payloads are forced by the or-pattern over distinct constructors. *)
+        (* Anything else: hand off to the textbox's own handler. *)
         | Key_press _ | Mouse _ | Paste _ -> input_handler event
     in
     ~view, ~handler
   in
-  Bonsai_term.start ~dispose:true app
+  Bonsai_term.start_with_exit ~dispose:true app
 ;;

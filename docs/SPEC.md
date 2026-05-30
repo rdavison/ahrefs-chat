@@ -22,6 +22,7 @@ Requirements:
 
 lib-chat/        # the shared "chat" library (module Chat)
   protocol.ml    # the RPC wire protocol (register, send_message)
+  rpc_session.ml # shared send (dispatch+roundtrip) + the local Events stream
   event.ml       # locally-observed connection events (Peer_connected, ...)
   screen.ml      # pure TUI view model: Screen type, render, apply_event
   app.ml         # interactive bonsai_term TUI driver (run)
@@ -67,7 +68,7 @@ test/            # async integration + CLI + signal + TUI-render expect tests
 
 # Data model
 
-The wire protocol is two Async RPCs (`lib-shared/model.ml`), implemented by **both**
+The wire protocol is two Async RPCs (`lib-chat/protocol.ml`), implemented by **both**
 peers so either side can send to the other over one bidirectional connection:
 
 ```ocaml
@@ -90,7 +91,7 @@ val send_message : (string, unit Or_error.t) Rpc.Rpc.t
 * **Disconnect** is observed via `Rpc.Connection.close_finished` (same for clean
   and unclean drops).
 
-Each side surfaces what it observes as an `Event.t` (`lib-shared/event.ml`),
+Each side surfaces what it observes as an `Event.t` (`lib-chat/event.ml`),
 consumed by the TUI:
 
 ```ocaml
@@ -100,7 +101,7 @@ type t =
   | Peer_disconnected
 ```
 
-The TUI's on-screen state is `Components.Screen.t`: a `status` (Waiting /
+The TUI's on-screen state is `Chat.Screen.t`: a `status` (Waiting /
 Connected / Disconnected) plus a `transcript` of messages (each with an optional
 roundtrip string shown next to one's own messages).
 

@@ -3,12 +3,14 @@
    ack them), then claims the server's session slot with [register]. A busy
    server answers [register] with an error, surfaced as a connect failure. *)
 
+module Events = Chat.Rpc_session.Events
+
 type t =
   { conn : Rpc.Connection.t
-  ; events : Chat.Event.t Pipe.Reader.t
+  ; event_stream : Events.t
   }
 
-let events t = t.events
+let events t = Events.reader t.event_stream
 let closed t = Rpc.Connection.close_finished t.conn
 
 let connect ~host ~port =
@@ -17,16 +19,10 @@ let connect ~host ~port =
   | Error error -> return (Error error)
   | Ok (_response, websocket) ->
     let transport = Websocket.transport websocket in
-    let events, events_w = Pipe.create () in
-    let recv_id = ref 0 in
-    let emit event =
-      if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
-    in
+    let event_stream = Events.create () in
     let send_impl =
       Rpc.Rpc.implement Chat.Protocol.send_message (fun () content ->
-        let id = !recv_id in
-        incr recv_id;
-        emit (Chat.Event.Message_received { id; content });
+        Events.message event_stream content;
         return (Ok ()))
     in
     let implementations =
@@ -42,7 +38,7 @@ let connect ~host ~port =
          transport
      with
      | Error exn ->
-       Pipe.close events_w;
+       Events.close event_stream;
        return (Error (Error.of_exn exn))
      | Ok conn ->
        let server = sprintf "%s:%d" host port in
@@ -51,25 +47,18 @@ let connect ~host ~port =
           Log.Global.info_s
             [%message "connect rejected" (server : string) (error : Error.t)];
           let%map () = Rpc.Connection.close conn in
-          Pipe.close events_w;
+          Events.close event_stream;
           Error error
         | Ok (Ok ()) ->
           Log.Global.info_s [%message "connected to server" (server : string)];
-          emit (Chat.Event.Peer_connected server);
+          Events.peer_connected event_stream server;
           upon (Rpc.Connection.close_finished conn) (fun () ->
             Log.Global.info_s [%message "disconnected from server" (server : string)];
-            emit Chat.Event.Peer_disconnected;
-            if not (Pipe.is_closed events_w) then Pipe.close events_w);
-          return (Ok { conn; events })))
+            Events.peer_disconnected event_stream;
+            Events.close event_stream);
+          return (Ok { conn; event_stream })))
 ;;
 
-let send t content =
-  let started = Time_ns.now () in
-  match%map Rpc.Rpc.dispatch Chat.Protocol.send_message t.conn content with
-  | Error error -> Error error
-  | Ok (Error error) -> Error error
-  | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started)
-;;
-
+let send t content = Chat.Rpc_session.send t.conn content
 let close t = Rpc.Connection.close t.conn
 let abort t = Rpc.Connection.close t.conn

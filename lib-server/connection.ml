@@ -4,38 +4,35 @@
    bidirectional (both peers implement [send_message]), the server can also
    dispatch messages to the connected client and measure their roundtrip. *)
 
+module Events = Chat.Rpc_session.Events
+
 type t =
-  { events : Chat.Event.t Pipe.Reader.t
-  ; events_w : Chat.Event.t Pipe.Writer.t
+  { event_stream : Events.t
   ; current : Rpc.Connection.t option ref
   ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
   }
 
-let events t = t.events
+let events t = Events.reader t.event_stream
 let port t = Cohttp_async.Server.listening_on t.http_server
 
 let start ~port ~max_message_size =
-  let events, events_w = Pipe.create () in
+  let event_stream = Events.create () in
   let current = ref None in
-  let recv_id = ref 0 in
-  let emit event =
-    if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
-  in
   let register_impl =
     Rpc.Rpc.implement Chat.Protocol.register (fun (conn, address) () ->
       match !current with
       | Some _existing -> return (Or_error.error_string "server busy")
       | None ->
         current := Some conn;
-        recv_id := 0;
+        Events.reset_ids event_stream;
         Log.Global.info_s [%message "client connected" (address : string)];
-        emit (Chat.Event.Peer_connected address);
+        Events.peer_connected event_stream address;
         upon (Rpc.Connection.close_finished conn) (fun () ->
           match !current with
           | Some active when phys_equal active conn ->
             current := None;
             Log.Global.info_s [%message "client disconnected" (address : string)];
-            emit Chat.Event.Peer_disconnected
+            Events.peer_disconnected event_stream
           | Some _ | None -> ());
         return (Ok ()))
   in
@@ -56,9 +53,7 @@ let start ~port ~max_message_size =
              conn);
         return (Or_error.error_string "message exceeds max-message-size"))
       else (
-        let id = !recv_id in
-        incr recv_id;
-        emit (Chat.Event.Message_received { id; content });
+        Events.message event_stream content;
         return (Ok ())))
   in
   let implementations =
@@ -85,18 +80,13 @@ let start ~port ~max_message_size =
         "server listening"
           ~port:(Cohttp_async.Server.listening_on http_server : int)
           (max_message_size : int)];
-    Ok { events; events_w; current; http_server }
+    Ok { event_stream; current; http_server }
 ;;
 
 let send t content =
   match !(t.current) with
   | None -> return (Or_error.error_string "no client connected")
-  | Some conn ->
-    let started = Time_ns.now () in
-    (match%map Rpc.Rpc.dispatch Chat.Protocol.send_message conn content with
-     | Error error -> Error error
-     | Ok (Error error) -> Error error
-     | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started))
+  | Some conn -> Chat.Rpc_session.send conn content
 ;;
 
 let close t =
@@ -106,7 +96,7 @@ let close t =
     | Some conn -> Rpc.Connection.close conn
     | None -> return ()
   in
-  if not (Pipe.is_closed t.events_w) then Pipe.close t.events_w;
+  Events.close t.event_stream;
   return ()
 ;;
 

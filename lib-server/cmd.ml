@@ -9,10 +9,11 @@ let command =
   Command.async
     ~summary:"run in server mode: wait for a client to connect"
     (let%map_open.Command port =
+       let default = Chat.Config.Default.port in
        flag
          "-port"
-         (optional_with_default 8080 int)
-         ~doc:"PORT listen port (default 8080)"
+         (optional_with_default default int)
+         ~doc:(sprintf "PORT listen port (default %d)" default)
      and max_message_size =
        flag
          "-max-message-size"

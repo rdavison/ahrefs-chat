@@ -1,7 +1,8 @@
 let command =
   Command.async
     ~summary:"run in client mode: connect to a chat server"
-    (let%map_open.Command host = anon ("HOST" %: string)
+    (let%map_open.Command host =
+       anon (maybe_with_default Chat.Config.Default.host ("HOST" %: string))
      and port =
        let default = Chat.Config.Default.port in
        flag

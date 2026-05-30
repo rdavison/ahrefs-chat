@@ -46,14 +46,16 @@ let%expect_test "client -help documents the HOST argument and -port" =
   return ()
 ;;
 
-let%expect_test "client with no host is a usage error" =
-  let%bind { Process.Output.stderr; exit_status; stdout = _stdout } = run [ "client" ] in
-  let nonzero = Result.is_error exit_status in
+let%expect_test "client with no host targets the default host" =
+  (* HOST is optional and defaults to Chat.Config.Default.host; with no server
+     listening there, the connect fails and names the default host. *)
+  let%bind { Process.Output.stderr; exit_status = _exit_status; stdout = _stdout } =
+    run [ "client" ]
+  in
   printf
-    "nonzero_exit:%b mentions_host:%b\n"
-    nonzero
-    (String.is_substring stderr ~substring:"HOST");
-  [%expect {| nonzero_exit:true mentions_host:true |}];
+    "mentions_default_host:%b\n"
+    (String.is_substring stderr ~substring:Chat.Config.Default.host);
+  [%expect {| mentions_default_host:true |}];
   return ()
 ;;
 

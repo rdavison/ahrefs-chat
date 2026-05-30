@@ -16,5 +16,11 @@ module Message : sig
         }
     | Connected of string (** remote ip/host, sent when a session begins *)
     | Disconnected (** best-effort notice sent before a connection closes *)
-  [@@deriving bin_io, sexp]
+  [@@deriving bin_io, sexp, equal]
+
+  (** Serialize to the payload of a single websocket binary frame (binprot). *)
+  val to_string : t -> string
+
+  (** Deserialize one frame payload. Raises on a corrupted/truncated frame. *)
+  val of_string : string -> t
 end

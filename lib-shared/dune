@@ -1,5 +1,6 @@
 (library
  (name shared)
- (libraries core async)
+ (libraries core async bin_prot bonsai_term)
+ (inline_tests)
  (preprocess
   (pps ppx_jane)))

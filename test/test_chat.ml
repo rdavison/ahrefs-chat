@@ -1,0 +1,222 @@
+open! Core
+open! Async
+
+(* Run async bodies inside expect tests. *)
+module Expect_test_config = Async.Expect_test_config
+module Event = Shared.Event
+
+let host = "127.0.0.1"
+let max_size = 1024
+
+(* Ephemeral ports vary run-to-run; render them stably. *)
+let scrub_addr addr =
+  match String.rsplit2 addr ~on:':' with
+  | Some (h, _port) -> h ^ ":PORT"
+  | None -> addr
+
+let render_event (ev : Event.t) =
+  match ev with
+  | Peer_connected addr -> sprintf "peer_connected %s" (scrub_addr addr)
+  | Message_received { id; content } -> sprintf "recv id=%d %S" id content
+  | Peer_disconnected -> "peer_disconnected"
+
+let show_events evs = List.iter evs ~f:(fun ev -> print_endline (render_event ev))
+
+(* Drain whatever events are available within a short window. *)
+let collect reader =
+  let rec loop acc =
+    match%bind Clock_ns.with_timeout (Time_ns.Span.of_ms 50.) (Pipe.read reader) with
+    | `Result `Eof | `Timeout -> return (List.rev acc)
+    | `Result (`Ok ev) -> loop (ev :: acc)
+  in
+  loop []
+
+let connect_exn ~port =
+  Client.Connection.connect ~host ~port >>| Or_error.ok_exn
+
+(* ------------------------------------------------------------------ *)
+(* Connection lifecycle                                                *)
+(* ------------------------------------------------------------------ *)
+
+let%expect_test "a connecting client is observed by the server" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  let%bind server_events = collect (Server.Connection.events server) in
+  show_events server_events;
+  [%expect {| peer_connected 127.0.0.1:PORT |}];
+  let%bind () = Client.Connection.close client in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "a second client is rejected while the server is occupied" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let port = Server.Connection.port server in
+  let%bind first = connect_exn ~port in
+  let%bind second = Client.Connection.connect ~host ~port in
+  print_s [%sexp (Result.map second ~f:(const "connected") : (string, Error.t) Result.t)];
+  [%expect {| (Error "server busy") |}];
+  let%bind () = Client.Connection.close first in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "after a client disconnects the server resumes and accepts a new one" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let port = Server.Connection.port server in
+  let%bind c1 = connect_exn ~port in
+  let%bind () = Client.Connection.close c1 in
+  let%bind c2 = Client.Connection.connect ~host ~port in
+  print_s [%sexp (Result.is_ok c2 : bool)];
+  [%expect {| true |}];
+  let%bind server_events = collect (Server.Connection.events server) in
+  show_events server_events;
+  [%expect
+    {|
+    peer_connected 127.0.0.1:PORT
+    peer_disconnected
+    peer_connected 127.0.0.1:PORT
+    |}];
+  let%bind () =
+    match c2 with
+    | Ok c -> Client.Connection.close c
+    | Error _ -> return ()
+  in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "the client observes the server disconnecting" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  let%bind () = Server.Connection.close server in
+  let%bind client_events = collect (Client.Connection.events client) in
+  show_events client_events;
+  [%expect
+    {|
+    peer_connected 127.0.0.1:PORT
+    peer_disconnected
+    |}];
+  let%bind () = Client.Connection.close client in
+  return ()
+
+let%expect_test "an unclean client drop is still observed as a disconnect by the server" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  (* No clean close / no courtesy Disconnected: simulate a crash or network drop. *)
+  let%bind () = Client.Connection.abort client in
+  let%bind server_events = collect (Server.Connection.events server) in
+  show_events server_events;
+  [%expect
+    {|
+    peer_connected 127.0.0.1:PORT
+    peer_disconnected
+    |}];
+  let%bind () = Server.Connection.close server in
+  return ()
+
+(* ------------------------------------------------------------------ *)
+(* Messaging                                                           *)
+(* ------------------------------------------------------------------ *)
+
+let%expect_test "a message delivers exact bytes and the sender sees a roundtrip time" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  (* Arbitrary bytes: all 256 values, no encoding assumptions. *)
+  let payload = String.init 256 ~f:Char.of_int_exn in
+  let%bind send_result = Client.Connection.send client payload in
+  (match send_result with
+   | Ok roundtrip ->
+     printf "sent ok, roundtrip_positive=%b\n" (Time_ns.Span.( > ) roundtrip Time_ns.Span.zero)
+   | Error e -> printf "send failed: %s\n" (Error.to_string_hum e));
+  let%bind server_events = collect (Server.Connection.events server) in
+  List.iter server_events ~f:(fun ev ->
+    match (ev : Event.t) with
+    | Message_received { id; content } ->
+      printf
+        "server recv id=%d bytes=%d intact=%b\n"
+        id
+        (String.length content)
+        (String.equal content payload)
+    | Peer_connected _ | Peer_disconnected -> ());
+  [%expect
+    {|
+    sent ok, roundtrip_positive=true
+    server recv id=0 bytes=256 intact=true
+    |}];
+  let%bind () = Client.Connection.close client in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "acknowledgment works in both directions" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  let acked = function
+    | Ok (_ : Time_ns.Span.t) -> "acked"
+    | Error (_ : Error.t) -> "not-acked"
+  in
+  let%bind c2s = Client.Connection.send client "client to server" in
+  printf "client->server: %s\n" (acked c2s);
+  let%bind s2c = Server.Connection.send server "server to client" in
+  printf "server->client: %s\n" (acked s2c);
+  [%expect
+    {|
+    client->server: acked
+    server->client: acked
+    |}];
+  let%bind () = Client.Connection.close client in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "message ids increase monotonically per sender" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  let%bind () =
+    Deferred.List.iter ~how:`Sequential [ "a"; "b"; "c" ] ~f:(fun msg ->
+      let%map (_ : Time_ns.Span.t Or_error.t) = Client.Connection.send client msg in
+      ())
+  in
+  let%bind server_events = collect (Server.Connection.events server) in
+  let ids =
+    List.filter_map server_events ~f:(function
+      | Message_received { id; _ } -> Some (Int.to_string id)
+      | Peer_connected _ | Peer_disconnected -> None)
+  in
+  printf "ids: %s\n" (String.concat ~sep:" " ids);
+  [%expect {| ids: 0 1 2 |}];
+  let%bind () = Client.Connection.close client in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+(* ------------------------------------------------------------------ *)
+(* Limits and failure modes                                            *)
+(* ------------------------------------------------------------------ *)
+
+let%expect_test "a message larger than max-message-size is rejected and closes the connection" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:8 in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  let%bind send_result = Client.Connection.send client "this is much longer than eight bytes" in
+  (match send_result with
+   | Ok (_ : Time_ns.Span.t) -> print_endline "unexpectedly accepted"
+   | Error e -> printf "rejected: %s\n" (Error.to_string_hum e));
+  let%bind client_events = collect (Client.Connection.events client) in
+  show_events client_events;
+  [%expect
+    {|
+    rejected: message exceeds max-message-size
+    peer_connected 127.0.0.1:PORT
+    peer_disconnected
+    |}];
+  let%bind () = Client.Connection.close client in
+  let%bind () = Server.Connection.close server in
+  return ()
+
+let%expect_test "an unacknowledged message is reported as failed, never partially delivered" =
+  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind client = connect_exn ~port:(Server.Connection.port server) in
+  (* Tear the server down, then attempt a send that can never be acked. *)
+  let%bind () = Server.Connection.close server in
+  let%bind send_result = Client.Connection.send client "lost in transit" in
+  (match send_result with
+   | Ok (_ : Time_ns.Span.t) -> print_endline "unexpectedly acked"
+   | Error (_ : Error.t) -> print_endline "send failed (all-or-nothing)");
+  [%expect {| send failed (all-or-nothing) |}];
+  let%bind () = Client.Connection.close client in
+  return ()

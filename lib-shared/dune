@@ -1,0 +1,5 @@
+(library
+ (name shared)
+ (libraries core async)
+ (preprocess
+  (pps ppx_jane)))

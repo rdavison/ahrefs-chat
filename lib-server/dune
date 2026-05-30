@@ -1,0 +1,5 @@
+(library
+ (name server)
+ (libraries core async shared bonsai_term)
+ (preprocess
+  (pps ppx_jane)))

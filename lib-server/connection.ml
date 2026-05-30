@@ -22,7 +22,7 @@ let start ~port ~max_message_size =
     if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
   in
   let register_impl =
-    Rpc.Rpc.implement Chat.Model.register (fun (conn, address) () ->
+    Rpc.Rpc.implement Chat.Protocol.register (fun (conn, address) () ->
       match !current with
       | Some _existing -> return (Or_error.error_string "server busy")
       | None ->
@@ -40,7 +40,7 @@ let start ~port ~max_message_size =
         return (Ok ()))
   in
   let send_impl =
-    Rpc.Rpc.implement Chat.Model.send_message (fun (conn, _address) content ->
+    Rpc.Rpc.implement Chat.Protocol.send_message (fun (conn, _address) content ->
       if String.length content > max_message_size
       then (
         Log.Global.info_s
@@ -93,7 +93,7 @@ let send t content =
   | None -> return (Or_error.error_string "no client connected")
   | Some conn ->
     let started = Time_ns.now () in
-    (match%map Rpc.Rpc.dispatch Chat.Model.send_message conn content with
+    (match%map Rpc.Rpc.dispatch Chat.Protocol.send_message conn content with
      | Error error -> Error error
      | Ok (Error error) -> Error error
      | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started))

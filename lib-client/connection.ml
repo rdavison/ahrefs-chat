@@ -23,7 +23,7 @@ let connect ~host ~port =
       if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
     in
     let send_impl =
-      Rpc.Rpc.implement Chat.Model.send_message (fun () content ->
+      Rpc.Rpc.implement Chat.Protocol.send_message (fun () content ->
         let id = !recv_id in
         incr recv_id;
         emit (Chat.Event.Message_received { id; content });
@@ -46,7 +46,7 @@ let connect ~host ~port =
        return (Error (Error.of_exn exn))
      | Ok conn ->
        let server = sprintf "%s:%d" host port in
-       (match%bind Rpc.Rpc.dispatch Chat.Model.register conn () with
+       (match%bind Rpc.Rpc.dispatch Chat.Protocol.register conn () with
         | Error error | Ok (Error error) ->
           Log.Global.info_s
             [%message "connect rejected" (server : string) (error : Error.t)];
@@ -65,7 +65,7 @@ let connect ~host ~port =
 
 let send t content =
   let started = Time_ns.now () in
-  match%map Rpc.Rpc.dispatch Chat.Model.send_message t.conn content with
+  match%map Rpc.Rpc.dispatch Chat.Protocol.send_message t.conn content with
   | Error error -> Error error
   | Ok (Error error) -> Error error
   | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started)

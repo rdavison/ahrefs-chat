@@ -15,7 +15,7 @@ let show ?(width = 40) ?(height = 6) screen =
   Handle.show handle
 
 let%expect_test "before a client connects, the screen is frozen on a waiting message" =
-  show Components.Screen.Awaiting_connection;
+  show { Components.Screen.status = Waiting; transcript = [] };
   [%expect
     {|
     ┌────────────────────────────────────────┐
@@ -29,13 +29,12 @@ let%expect_test "before a client connects, the screen is frozen on a waiting mes
 
 let%expect_test "a connected conversation shows messages with roundtrips and no borders" =
   show
-    (Components.Screen.Connected
-       { peer = "127.0.0.1"
-       ; transcript =
-           [ { sender = `Peer; content = "hi there"; roundtrip = None }
-           ; { sender = `Me; content = "hello"; roundtrip = Some "0.42ms" }
-           ]
-       });
+    { Components.Screen.status = Connected "127.0.0.1"
+    ; transcript =
+        [ { sender = `Peer; content = "hi there"; roundtrip = None }
+        ; { sender = `Me; content = "hello"; roundtrip = Some "0.42ms" }
+        ]
+    };
   [%expect
     {|
     ┌────────────────────────────────────────┐

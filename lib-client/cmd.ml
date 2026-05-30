@@ -12,5 +12,25 @@ let command =
          ~doc:"PORT server port (default 8080)"
      in
      fun () ->
-       Core.printf "client: hello, would connect to %s:%d\n%!" host port;
-       Deferred.unit)
+       match%bind Connection.connect ~host ~port with
+       | Error error ->
+         Core.eprintf
+           "could not connect to %s:%d: %s\n%!"
+           host
+           port
+           (Error.to_string_hum error);
+         return ()
+       | Ok connection ->
+         List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
+           Signal.handle [ signal ] ~f:(fun (_ : Signal.t) ->
+             don't_wait_for
+               (let%bind () = Connection.close connection in
+                Shutdown.shutdown 0;
+                return ())));
+         let%bind (_ : unit Or_error.t) =
+           Tui.run connection ~server:(sprintf "%s:%d" host port)
+         in
+         let%bind () = Connection.close connection in
+         Core.printf "disconnected\n%!";
+         return ())
+;;

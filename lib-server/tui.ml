@@ -1,4 +1,10 @@
 open! Import
+open! Async
 
-(* Placeholder. The server chat interface will be built here with bonsai_term. *)
-let placeholder = "server tui not yet implemented"
+let run connection =
+  Components.run
+    ~initial:{ Components.Screen.status = Waiting; transcript = [] }
+    ~events:(Connection.events connection)
+    ~send:(Connection.send connection)
+    ~on_disconnect:Components.Screen.Waiting
+;;

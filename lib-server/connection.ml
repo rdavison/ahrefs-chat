@@ -1,15 +1,103 @@
 open! Import
 open! Async
 
-(* Stub implementation. Returns benign values so the integration tests compile
-   and run to completion (failing on expectation diffs rather than exceptions).
-   Real behavior is specified by test/test_chat.ml. *)
+(* The server serves the chat RPCs over a websocket. It admits one client at a
+   time: a client claims the single slot with [register], and a second client's
+   [register] is answered with "server busy". Because the RPC connection is
+   bidirectional (both peers implement [send_message]), the server can also
+   dispatch messages to the connected client and measure their roundtrip. *)
 
-type t = unit
+type t =
+  { events : Event.t Pipe.Reader.t
+  ; events_w : Event.t Pipe.Writer.t
+  ; current : Async.Rpc.Connection.t option ref
+  ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
+  }
 
-let start ~port:(_ : int) ~max_message_size:(_ : int) = return ()
-let port (_ : t) = 0
-let events (_ : t) : Event.t Pipe.Reader.t = Pipe.of_list []
-let send (_ : t) (_ : string) = return (Or_error.error_string "not implemented")
-let close (_ : t) = return ()
-let abort (_ : t) = return ()
+let events t = t.events
+let port t = Cohttp_async.Server.listening_on t.http_server
+
+let start ~port ~max_message_size =
+  let events, events_w = Pipe.create () in
+  let current = ref None in
+  let recv_id = ref 0 in
+  let emit event =
+    if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
+  in
+  let register_impl =
+    Rpc.Rpc.implement Model.register (fun (conn, address) () ->
+      match !current with
+      | Some _ -> return (Or_error.error_string "server busy")
+      | None ->
+        current := Some conn;
+        recv_id := 0;
+        emit (Event.Peer_connected address);
+        upon (Rpc.Connection.close_finished conn) (fun () ->
+          match !current with
+          | Some active when phys_equal active conn ->
+            current := None;
+            emit Event.Peer_disconnected
+          | _ -> ());
+        return (Ok ()))
+  in
+  let send_impl =
+    Rpc.Rpc.implement Model.send_message (fun (conn, _address) content ->
+      if String.length content > max_message_size
+      then (
+        (* Flush this error response before tearing the connection down, so the
+           sender sees the reason rather than a bare "connection closed". *)
+        don't_wait_for
+          (Rpc.Connection.close
+             ~wait_for_open_queries_timeout:(Time_ns.Span.of_sec 5.)
+             conn);
+        return (Or_error.error_string "message exceeds max-message-size"))
+      else (
+        let id = !recv_id in
+        incr recv_id;
+        emit (Event.Message_received { id; content });
+        return (Ok ())))
+  in
+  let implementations =
+    Rpc.Implementations.create_exn
+      ~implementations:[ register_impl; send_impl ]
+      ~on_unknown_rpc:`Close_connection
+      ~on_exception:Rpc.On_exception.Close_connection
+  in
+  let%map http_server =
+    Rpc_websocket.Rpc.serve
+      ~where_to_listen:(Tcp.Where_to_listen.of_port port)
+      ~implementations
+      ~initial_connection_state:(fun () _initiated_from address conn ->
+        conn, Socket.Address.Inet.to_string address)
+      ()
+  in
+  { events; events_w; current; http_server }
+;;
+
+let send t content =
+  match !(t.current) with
+  | None -> return (Or_error.error_string "no client connected")
+  | Some conn ->
+    let started = Time_ns.now () in
+    (match%map Rpc.Rpc.dispatch Model.send_message conn content with
+     | Error error -> Error error
+     | Ok (Error error) -> Error error
+     | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started))
+;;
+
+let close t =
+  let%bind () = Cohttp_async.Server.close t.http_server in
+  let%bind () =
+    match !(t.current) with
+    | Some conn -> Rpc.Connection.close conn
+    | None -> return ()
+  in
+  if not (Pipe.is_closed t.events_w) then Pipe.close t.events_w;
+  return ()
+;;
+
+let abort t =
+  match !(t.current) with
+  | Some conn -> Rpc.Connection.close conn
+  | None -> return ()
+;;

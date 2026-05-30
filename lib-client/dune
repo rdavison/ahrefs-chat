@@ -1,5 +1,6 @@
 (library
  (name client)
- (libraries core async shared bonsai_term websocket-async)
+ (libraries core async async_rpc_kernel shared bonsai_term uri
+   cohttp_async_websocket async_websocket)
  (preprocess
   (pps ppx_jane)))

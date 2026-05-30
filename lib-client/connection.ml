@@ -1,14 +1,72 @@
 open! Import
 open! Async
 
-(* Stub implementation. Returns benign values so the integration tests compile
-   and run to completion (failing on expectation diffs rather than exceptions).
-   Real behavior is specified by test/test_chat.ml. *)
+(* The client opens a websocket to the server, builds a bidirectional RPC
+   connection over it (so the server can dispatch messages back to us and we can
+   ack them), then claims the server's session slot with [register]. A busy
+   server answers [register] with an error, surfaced as a connect failure. *)
 
-type t = unit
+type t =
+  { conn : Async.Rpc.Connection.t
+  ; events : Event.t Pipe.Reader.t
+  }
 
-let connect ~host:(_ : string) ~port:(_ : int) = return (Ok ())
-let events (_ : t) : Event.t Pipe.Reader.t = Pipe.of_list []
-let send (_ : t) (_ : string) = return (Or_error.error_string "not implemented")
-let close (_ : t) = return ()
-let abort (_ : t) = return ()
+let events t = t.events
+
+let connect ~host ~port =
+  let uri = Uri.make ~scheme:"ws" ~host ~port ~path:"/" () in
+  match%bind Cohttp_async_websocket.Client.create ~opcode:`Binary uri with
+  | Error error -> return (Error error)
+  | Ok (_response, websocket) ->
+    let transport = Websocket.transport websocket in
+    let events, events_w = Pipe.create () in
+    let recv_id = ref 0 in
+    let emit event =
+      if not (Pipe.is_closed events_w) then Pipe.write_without_pushback events_w event
+    in
+    let send_impl =
+      Rpc.Rpc.implement Model.send_message (fun () content ->
+        let id = !recv_id in
+        incr recv_id;
+        emit (Event.Message_received { id; content });
+        return (Ok ()))
+    in
+    let implementations =
+      Rpc.Implementations.create_exn
+        ~implementations:[ send_impl ]
+        ~on_unknown_rpc:`Close_connection
+        ~on_exception:Rpc.On_exception.Close_connection
+    in
+    (match%bind
+       Async_rpc_kernel.Rpc.Connection.create
+         ~implementations
+         ~connection_state:(fun _ -> ())
+         transport
+     with
+     | Error exn ->
+       Pipe.close events_w;
+       return (Error (Error.of_exn exn))
+     | Ok conn ->
+       (match%bind Rpc.Rpc.dispatch Model.register conn () with
+        | (Error error | Ok (Error error)) ->
+          let%map () = Rpc.Connection.close conn in
+          Pipe.close events_w;
+          Error error
+        | Ok (Ok ()) ->
+          emit (Event.Peer_connected (sprintf "%s:%d" host port));
+          upon (Rpc.Connection.close_finished conn) (fun () ->
+            emit Event.Peer_disconnected;
+            if not (Pipe.is_closed events_w) then Pipe.close events_w);
+          return (Ok { conn; events })))
+;;
+
+let send t content =
+  let started = Time_ns.now () in
+  match%map Rpc.Rpc.dispatch Model.send_message t.conn content with
+  | Error error -> Error error
+  | Ok (Error error) -> Error error
+  | Ok (Ok ()) -> Ok (Time_ns.diff (Time_ns.now ()) started)
+;;
+
+let close t = Rpc.Connection.close t.conn
+let abort t = Rpc.Connection.close t.conn

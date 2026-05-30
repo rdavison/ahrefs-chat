@@ -67,20 +67,25 @@ let start ~port ~max_message_size =
       ~on_unknown_rpc:`Close_connection
       ~on_exception:Rpc.On_exception.Close_connection
   in
-  let%map http_server =
-    Rpc_websocket.Rpc.serve
-      ~where_to_listen:(Tcp.Where_to_listen.of_port port)
-      ~implementations
-      ~initial_connection_state:(fun () _initiated_from address conn ->
-        conn, Socket.Address.Inet.to_string address)
-      ()
-  in
-  Log.Global.info_s
-    [%message
-      "server listening"
-        ~port:(Cohttp_async.Server.listening_on http_server : int)
-        (max_message_size : int)];
-  { events; events_w; current; http_server }
+  (* [serve] raises (in its monitor) if the port cannot be bound, e.g. it is
+     already in use; surface that as an error rather than a raw exception. *)
+  match%map
+    Monitor.try_with ~extract_exn:true (fun () ->
+      Rpc_websocket.Rpc.serve
+        ~where_to_listen:(Tcp.Where_to_listen.of_port port)
+        ~implementations
+        ~initial_connection_state:(fun () _initiated_from address conn ->
+          conn, Socket.Address.Inet.to_string address)
+        ())
+  with
+  | Error exn -> Error (Error.of_exn exn)
+  | Ok http_server ->
+    Log.Global.info_s
+      [%message
+        "server listening"
+          ~port:(Cohttp_async.Server.listening_on http_server : int)
+          (max_message_size : int)];
+    Ok { events; events_w; current; http_server }
 ;;
 
 let send t content =

@@ -26,18 +26,26 @@ let command =
          ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->
-       Option.iter log_file ~f:(fun filename ->
-         Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
-       let%bind connection = Connection.start ~port ~max_message_size in
-       install_signal_handlers ~shutdown:(fun () ->
-         don't_wait_for
-           (let%bind () = Connection.close connection in
-            Shutdown.shutdown 0;
-            return ()));
-       match%bind Tui.run connection with
-       | Ok () -> Connection.close connection
-       | Error _error ->
-         (* No interactive terminal (e.g. running headless): keep serving until
-            a shutdown signal arrives. *)
-         Deferred.never ())
+       Chat.Cli.protect (fun () ->
+         Option.iter log_file ~f:(fun filename ->
+           Log.Global.set_output [ Log.Output.file `Sexp ~filename ]);
+         match%bind Connection.start ~port ~max_message_size with
+         | Error error ->
+           Log.Global.error_s
+             [%message "could not start server" (port : int) (error : Error.t)];
+           Log.Global.flushed ()
+         | Ok connection ->
+           install_signal_handlers ~shutdown:(fun () ->
+             don't_wait_for
+               (let%bind () = Connection.close connection in
+                Shutdown.shutdown 0;
+                return ()));
+           (match%bind Tui.run connection with
+            | Ok () -> Connection.close connection
+            | Error error ->
+              (* No interactive terminal (e.g. running headless): keep serving
+                 until a shutdown signal arrives. *)
+              Log.Global.info_s
+                [%message "no interactive terminal; serving headless" (error : Error.t)];
+              Deferred.never ())))
 ;;

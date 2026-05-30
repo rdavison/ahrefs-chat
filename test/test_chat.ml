@@ -41,7 +41,9 @@ let connect_exn ~port = Client.Connection.connect ~host ~port >>| Or_error.ok_ex
 (* ------------------------------------------------------------------ *)
 
 let%expect_test "a connecting client is observed by the server" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let%bind server_events = collect (Server.Connection.events server) in
   show_events server_events;
@@ -52,7 +54,9 @@ let%expect_test "a connecting client is observed by the server" =
 ;;
 
 let%expect_test "a second client is rejected while the server is occupied" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let port = Server.Connection.port server in
   let%bind first = connect_exn ~port in
   let%bind second = Client.Connection.connect ~host ~port in
@@ -64,7 +68,9 @@ let%expect_test "a second client is rejected while the server is occupied" =
 ;;
 
 let%expect_test "after a client disconnects the server resumes and accepts a new one" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let port = Server.Connection.port server in
   let%bind c1 = connect_exn ~port in
   let%bind () = Client.Connection.close c1 in
@@ -89,7 +95,9 @@ let%expect_test "after a client disconnects the server resumes and accepts a new
 ;;
 
 let%expect_test "the client observes the server disconnecting" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let%bind () = Server.Connection.close server in
   let%bind client_events = collect (Client.Connection.events client) in
@@ -103,7 +111,9 @@ let%expect_test "the client observes the server disconnecting" =
 ;;
 
 let%expect_test "an unclean client drop is still observed as a disconnect by the server" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   (* No clean close / no courtesy Disconnected: simulate a crash or network drop. *)
   let%bind () = Client.Connection.abort client in
@@ -122,7 +132,9 @@ let%expect_test "an unclean client drop is still observed as a disconnect by the
 (* ------------------------------------------------------------------ *)
 
 let%expect_test "a message delivers exact bytes and the sender sees a roundtrip time" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   (* Arbitrary bytes: all 256 values, no encoding assumptions. *)
   let payload = String.init 256 ~f:Char.of_int_exn in
@@ -154,7 +166,9 @@ let%expect_test "a message delivers exact bytes and the sender sees a roundtrip 
 ;;
 
 let%expect_test "acknowledgment works in both directions" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let acked = function
     | Ok (_span : Time_ns.Span.t) -> "acked"
@@ -174,7 +188,9 @@ let%expect_test "acknowledgment works in both directions" =
 ;;
 
 let%expect_test "message ids increase monotonically per sender" =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let%bind () =
     Deferred.List.iter ~how:`Sequential [ "a"; "b"; "c" ] ~f:(fun msg ->
@@ -201,7 +217,9 @@ let%expect_test "message ids increase monotonically per sender" =
 let%expect_test "a message larger than max-message-size is rejected and closes the \
                  connection"
   =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:8 in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:8 >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let%bind send_result =
     Client.Connection.send client "this is much longer than eight bytes"
@@ -225,7 +243,9 @@ let%expect_test "a message larger than max-message-size is rejected and closes t
 let%expect_test "an unacknowledged message is reported as failed, never partially \
                  delivered"
   =
-  let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
+  let%bind server =
+    Server.Connection.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   (* Tear the server down, then attempt a send that can never be acked. *)
   let%bind () = Server.Connection.close server in

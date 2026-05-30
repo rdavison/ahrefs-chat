@@ -9,8 +9,9 @@ type t
 
 (** Start listening. [port] may be 0 to let the OS choose a free port (see {!port}).
     [max_message_size] bounds inbound message bytes; a larger message is rejected and the
-    connection closed. *)
-val start : port:int -> max_message_size:int -> t Deferred.t
+    connection closed. Returns an error if the port cannot be bound (e.g. it is already in
+    use). *)
+val start : port:int -> max_message_size:int -> t Or_error.t Deferred.t
 
 (** The actual port being listened on (useful when [start] was given port 0). *)
 val port : t -> int

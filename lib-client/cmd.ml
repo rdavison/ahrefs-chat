@@ -3,14 +3,15 @@ let command =
     ~summary:"run in client mode: connect to a chat server"
     (let%map_open.Command host = anon ("HOST" %: string)
      and port =
+       let default = Chat.Config.Default.port in
        flag
          "-port"
-         (optional_with_default 8080 int)
-         ~doc:"PORT server port (default 8080)"
+         (optional_with_default default int)
+         ~doc:(sprintf "PORT server port (default %d)" default)
      and log_file =
        flag
          "-log-file"
-         (optional string)
+         (optional Filename_unix.arg_type)
          ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->

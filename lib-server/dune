@@ -2,6 +2,12 @@
  (name server)
  (flags
   (:standard -open Core -open Async))
- (libraries core async chat bonsai_term async_rpc_websocket)
+ (libraries
+  core
+  core_unix.filename_unix
+  async
+  chat
+  bonsai_term
+  async_rpc_websocket)
  (preprocess
   (pps ppx_jane)))

@@ -4,6 +4,7 @@
   (:standard -open Core -open Async))
  (libraries
   core
+  core_unix.filename_unix
   async
   async_rpc_kernel
   chat

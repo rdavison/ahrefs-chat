@@ -40,8 +40,8 @@ let%expect_test "a connected conversation shows messages with roundtrips and no 
     {|
     ┌────────────────────────────────────────┐
     │-- connected to 127.0.0.1 --            │
-    │them: hi there                          │
-    │you: hello (0.42ms)                     │
+    │(<-): hi there                          │
+    │(->): hello (0.42ms)                    │
     │                                        │
     │                                        │
     └────────────────────────────────────────┘

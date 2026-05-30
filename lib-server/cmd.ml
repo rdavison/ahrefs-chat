@@ -21,7 +21,7 @@ let command =
      and log_file =
        flag
          "-log-file"
-         (optional string)
+         (optional Filename_unix.arg_type)
          ~doc:"FILE write structured logs here instead of stderr"
      in
      fun () ->

@@ -25,17 +25,17 @@ module Screen = struct
 end
 
 let render_message ({ sender; content; roundtrip } : Screen.message) =
-  let prefix =
+  let direction =
     match sender with
-    | `Me -> "you"
-    | `Peer -> "them"
+    | `Me -> "->"
+    | `Peer -> "<-"
   in
   let suffix =
     match roundtrip with
-    | Some roundtrip -> sprintf " (%s)" roundtrip
+    | Some roundtrip -> sprintf "(%s)" roundtrip
     | None -> ""
   in
-  View.text (sprintf "%s: %s%s" prefix content suffix)
+  View.text (sprintf "(%s): %s %s" direction content suffix)
 ;;
 
 let render_status (status : Screen.status) =
@@ -62,8 +62,6 @@ let apply_event ~on_disconnect (screen : Screen.t) (event : Conn_event.t) : Scre
 ;;
 
 let send_and_record ~model_var ~send content =
-  (* Use Async's [Deferred.map] explicitly: [open Bonsai.Let_syntax] has rebound
-     [let%map] to the Bonsai applicative. *)
   Deferred.map (send content) ~f:(fun result ->
     let roundtrip =
       match result with

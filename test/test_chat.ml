@@ -82,7 +82,7 @@ let%expect_test "after a client disconnects the server resumes and accepts a new
   let%bind () =
     match c2 with
     | Ok c -> Client.Connection.close c
-    | Error _ -> return ()
+    | Error _error -> return ()
   in
   let%bind () = Server.Connection.close server in
   return ()
@@ -157,8 +157,8 @@ let%expect_test "acknowledgment works in both directions" =
   let%bind server = Server.Connection.start ~port:0 ~max_message_size:max_size in
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let acked = function
-    | Ok (_ : Time_ns.Span.t) -> "acked"
-    | Error (_ : Error.t) -> "not-acked"
+    | Ok (_span : Time_ns.Span.t) -> "acked"
+    | Error (_error : Error.t) -> "not-acked"
   in
   let%bind c2s = Client.Connection.send client "client to server" in
   printf "client->server: %s\n" (acked c2s);
@@ -178,13 +178,13 @@ let%expect_test "message ids increase monotonically per sender" =
   let%bind client = connect_exn ~port:(Server.Connection.port server) in
   let%bind () =
     Deferred.List.iter ~how:`Sequential [ "a"; "b"; "c" ] ~f:(fun msg ->
-      let%map (_ : Time_ns.Span.t Or_error.t) = Client.Connection.send client msg in
+      let%map (_result : Time_ns.Span.t Or_error.t) = Client.Connection.send client msg in
       ())
   in
   let%bind server_events = collect (Server.Connection.events server) in
   let ids =
     List.filter_map server_events ~f:(function
-      | Message_received { id; _ } -> Some (Int.to_string id)
+      | Message_received { id; content = _content } -> Some (Int.to_string id)
       | Peer_connected _ | Peer_disconnected -> None)
   in
   printf "ids: %s\n" (String.concat ~sep:" " ids);
@@ -207,7 +207,7 @@ let%expect_test "a message larger than max-message-size is rejected and closes t
     Client.Connection.send client "this is much longer than eight bytes"
   in
   (match send_result with
-   | Ok (_ : Time_ns.Span.t) -> print_endline "unexpectedly accepted"
+   | Ok (_span : Time_ns.Span.t) -> print_endline "unexpectedly accepted"
    | Error e -> printf "rejected: %s\n" (Error.to_string_hum e));
   let%bind client_events = collect (Client.Connection.events client) in
   show_events client_events;
@@ -231,8 +231,8 @@ let%expect_test "an unacknowledged message is reported as failed, never partiall
   let%bind () = Server.Connection.close server in
   let%bind send_result = Client.Connection.send client "lost in transit" in
   (match send_result with
-   | Ok (_ : Time_ns.Span.t) -> print_endline "unexpectedly acked"
-   | Error (_ : Error.t) -> print_endline "send failed (all-or-nothing)");
+   | Ok (_span : Time_ns.Span.t) -> print_endline "unexpectedly acked"
+   | Error (_error : Error.t) -> print_endline "send failed (all-or-nothing)");
   [%expect {| send failed (all-or-nothing) |}];
   let%bind () = Client.Connection.close client in
   return ()

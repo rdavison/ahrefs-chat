@@ -26,12 +26,12 @@ let command =
          return ()
        | Ok connection ->
          List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
-           Signal.handle [ signal ] ~f:(fun (_ : Signal.t) ->
+           Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
              don't_wait_for
                (let%bind () = Connection.close connection in
                 Shutdown.shutdown 0;
                 return ())));
-         let%bind (_ : unit Or_error.t) =
+         let%bind (_tui_result : unit Or_error.t) =
            Tui.run connection ~server:(sprintf "%s:%d" host port)
          in
          let%bind () = Connection.close connection in

@@ -2,7 +2,7 @@
    terminal, since bonsai_term was started with ~dispose). *)
 let install_signal_handlers ~shutdown =
   List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
-    Signal.handle [ signal ] ~f:(fun (_ : Signal.t) -> shutdown ()))
+    Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) -> shutdown ()))
 ;;
 
 let command =
@@ -35,7 +35,7 @@ let command =
             return ()));
        match%bind Tui.run connection with
        | Ok () -> Connection.close connection
-       | Error _ ->
+       | Error _error ->
          (* No interactive terminal (e.g. running headless): keep serving until
             a shutdown signal arrives. *)
          Deferred.never ())

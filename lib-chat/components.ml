@@ -55,7 +55,7 @@ let apply_event ~on_disconnect (screen : Screen.t) (event : Conn_event.t) : Scre
   match event with
   | Peer_connected peer -> { screen with status = Connected peer }
   | Peer_disconnected -> { screen with status = on_disconnect }
-  | Message_received { content; _ } ->
+  | Message_received { id = _id; content } ->
     { screen with
       transcript = screen.transcript @ [ { sender = `Peer; content; roundtrip = None } ]
     }
@@ -68,7 +68,7 @@ let send_and_record ~model_var ~send content =
     let roundtrip =
       match result with
       | Ok span -> Time_ns.Span.to_string_hum span
-      | Error _ -> "not delivered"
+      | Error _error -> "not delivered"
     in
     Bonsai.Expert.Var.update model_var ~f:(fun (screen : Screen.t) ->
       { screen with
@@ -84,18 +84,20 @@ let run ~initial ~events ~send ~on_disconnect =
     (Pipe.iter_without_pushback events ~f:(fun event ->
        Bonsai.Expert.Var.update model_var ~f:(fun screen ->
          apply_event ~on_disconnect screen event)));
-  let app ~dimensions:(_ : Dimensions.t Bonsai.t) (local_ graph) =
+  let app ~dimensions:(_dimensions : Dimensions.t Bonsai.t) (local_ graph) =
     let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
     let view =
-      let%arr { Bonsai_tui_textbox.view = input_view; _ } = textbox
+      let%arr textbox
       and model = Bonsai.Expert.Var.value model_var in
-      View.vcat [ render model; input_view ]
+      View.vcat [ render model; textbox.Bonsai_tui_textbox.view ]
     in
     let handler =
-      let%arr { Bonsai_tui_textbox.string; set; handler = input_handler; _ } = textbox in
+      let%arr { Bonsai_tui_textbox.string; set; handler = input_handler; view = _view } =
+        textbox
+      in
       fun (event : Event.t) ->
         match event with
-        | Key_press { key = Enter; _ } ->
+        | Key_press { key = Enter; mods = _mods } ->
           if String.is_empty string
           then Effect.Ignore
           else
@@ -104,6 +106,8 @@ let run ~initial ~events ~send ~on_disconnect =
                   send_and_record ~model_var ~send string)
               ; set ""
               ]
+        (* Anything other than Enter: hand off to the textbox's own handler. The
+           [_] payloads are forced by the or-pattern over distinct constructors. *)
         | Key_press _ | Mouse _ | Paste _ -> input_handler event
     in
     ~view, ~handler

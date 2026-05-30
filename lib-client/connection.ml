@@ -37,7 +37,7 @@ let connect ~host ~port =
     (match%bind
        Async_rpc_kernel.Rpc.Connection.create
          ~implementations
-         ~connection_state:(fun _ -> ())
+         ~connection_state:(fun _connection -> ())
          transport
      with
      | Error exn ->

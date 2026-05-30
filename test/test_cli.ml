@@ -12,7 +12,9 @@ let run args =
 ;;
 
 let%expect_test "top level lists the client and server subcommands" =
-  let%bind { Process.Output.stdout; _ } = run [ "-help" ] in
+  let%bind { Process.Output.stdout; stderr = _stderr; exit_status = _exit_status } =
+    run [ "-help" ]
+  in
   let has substring = String.is_substring stdout ~substring in
   printf "client:%b server:%b\n" (has "client") (has "server");
   [%expect {| client:true server:true |}];
@@ -20,7 +22,9 @@ let%expect_test "top level lists the client and server subcommands" =
 ;;
 
 let%expect_test "server -help documents -port and -max-message-size with defaults" =
-  let%bind { Process.Output.stdout; _ } = run [ "server"; "-help" ] in
+  let%bind { Process.Output.stdout; stderr = _stderr; exit_status = _exit_status } =
+    run [ "server"; "-help" ]
+  in
   let has substring = String.is_substring stdout ~substring in
   printf
     "port_flag:%b size_flag:%b port_default:%b size_default:%b\n"
@@ -33,7 +37,9 @@ let%expect_test "server -help documents -port and -max-message-size with default
 ;;
 
 let%expect_test "client -help documents the HOST argument and -port" =
-  let%bind { Process.Output.stdout; _ } = run [ "client"; "-help" ] in
+  let%bind { Process.Output.stdout; stderr = _stderr; exit_status = _exit_status } =
+    run [ "client"; "-help" ]
+  in
   let has substring = String.is_substring stdout ~substring in
   printf "host_arg:%b port_flag:%b\n" (has "HOST") (has "-port");
   [%expect {| host_arg:true port_flag:true |}];
@@ -41,7 +47,7 @@ let%expect_test "client -help documents the HOST argument and -port" =
 ;;
 
 let%expect_test "client with no host is a usage error" =
-  let%bind { Process.Output.stderr; exit_status; _ } = run [ "client" ] in
+  let%bind { Process.Output.stderr; exit_status; stdout = _stdout } = run [ "client" ] in
   let nonzero = Result.is_error exit_status in
   printf
     "nonzero_exit:%b mentions_host:%b\n"
@@ -52,7 +58,9 @@ let%expect_test "client with no host is a usage error" =
 ;;
 
 let%expect_test "an unknown subcommand is an error" =
-  let%bind { Process.Output.exit_status; _ } = run [ "frobnicate" ] in
+  let%bind { Process.Output.exit_status; stdout = _stdout; stderr = _stderr } =
+    run [ "frobnicate" ]
+  in
   printf "nonzero_exit:%b\n" (Result.is_error exit_status);
   [%expect {| nonzero_exit:true |}];
   return ()

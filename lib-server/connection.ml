@@ -24,7 +24,7 @@ let start ~port ~max_message_size =
   let register_impl =
     Rpc.Rpc.implement Chat.Model.register (fun (conn, address) () ->
       match !current with
-      | Some _ -> return (Or_error.error_string "server busy")
+      | Some _existing -> return (Or_error.error_string "server busy")
       | None ->
         current := Some conn;
         recv_id := 0;

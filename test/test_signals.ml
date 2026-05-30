@@ -21,9 +21,9 @@ let server_handles signal =
   let stayed_up = Option.is_none (Deferred.peek wait) in
   if stayed_up
   then (
-    let (_ : [ `Ok | `No_such_process ]) = Signal_unix.send signal (`Pid pid) in
+    let (_sent : [ `Ok | `No_such_process ]) = Signal_unix.send signal (`Pid pid) in
     ());
-  let%map { Process.Output.exit_status; _ } = wait in
+  let%map { Process.Output.exit_status; stdout = _stdout; stderr = _stderr } = wait in
   printf "stayed_up:%b clean_exit:%b\n" stayed_up (Result.is_ok exit_status)
 ;;
 

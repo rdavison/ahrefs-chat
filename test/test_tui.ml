@@ -91,6 +91,28 @@ let%expect_test "a multi-line message (composed with Alt+Enter) keeps its line b
     |}]
 ;;
 
+let%expect_test "a received non-text (binary) message renders safely, never crashing" =
+  (* The transcript must not assume UTF-8: a binary message's invalid bytes become
+     replacement characters rather than crashing the renderer (cf. View.text, which warns
+     it may crash on invalid UTF-8 — our wrapping path sanitizes instead). *)
+  show
+    ~width:24
+    { Screen.status = Connected "peer"
+    ; transcript =
+        [ { sender = Peer; content = "\xff\xfe\x00\x80\x01"; roundtrip = None } ]
+    };
+  [%expect
+    {|
+    ┌────────────────────────┐
+    │-- connected to peer -- │
+    │(<-): ��\000�\001       │
+    │                        │
+    │                        │
+    │                        │
+    └────────────────────────┘
+    |}]
+;;
+
 (* A transcript taller than the viewport is clipped; with the chat's
    [~default_stuck_to_bottom] it shows the newest lines, and scrolls on input. *)
 let%expect_test "the transcript scroller clips, sticks to the bottom, and scrolls" =

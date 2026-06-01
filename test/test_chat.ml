@@ -152,6 +152,34 @@ let%expect_test "a message delivers exact bytes and the sender sees a roundtrip 
   return ()
 ;;
 
+let%expect_test "a binary 'file' of arbitrary bytes is delivered byte-for-byte" =
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
+  let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
+  (* Stand in for a binary file: 5000 bytes spanning every byte value (37 is coprime
+     with 256), so it includes NULs and high bytes and is deliberately not valid UTF-8.
+     The wire protocol makes no assumptions about contents, so it must arrive identical. *)
+  let file = String.init 5000 ~f:(fun i -> Char.of_int_exn (i * 37 mod 256)) in
+  let%bind send_result = Chat_client.Client.send client file in
+  let%bind server_events = collect (Chat_server.Server.events server) in
+  let received =
+    List.find_map server_events ~f:(function
+      | Message_received { content; id = _id } -> Some content
+      | Peer_connected _ | Peer_disconnected -> None)
+  in
+  printf
+    "acked=%b bytes_sent=%d bytes_received=%d identical=%b contains_nul=%b\n"
+    (Result.is_ok send_result)
+    (String.length file)
+    (Option.value_map received ~default:(-1) ~f:String.length)
+    (Option.value_map received ~default:false ~f:(String.equal file))
+    (String.mem file '\000');
+  [%expect
+    {| acked=true bytes_sent=5000 bytes_received=5000 identical=true contains_nul=true |}];
+  let%bind () = Chat_client.Client.close client in
+  let%bind () = Chat_server.Server.close server in
+  return ()
+;;
+
 let%expect_test "acknowledgment works in both directions" =
   let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in

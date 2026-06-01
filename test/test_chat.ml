@@ -6,7 +6,6 @@ module Event = Chat.Event
    it so it doesn't pollute these in-process expect tests. *)
 let () = Log.Global.set_output []
 let host = "127.0.0.1"
-let max_size = 1024
 
 (* Ephemeral ports vary run-to-run; render them stably. *)
 let scrub_addr addr =
@@ -41,9 +40,7 @@ let connect_exn ~port = Chat_client.Client.connect ~host ~port >>| Or_error.ok_e
 (* ------------------------------------------------------------------ *)
 
 let%expect_test "a connecting client is observed by the server" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   let%bind server_events = collect (Chat_server.Server.events server) in
   show_events server_events;
@@ -54,9 +51,7 @@ let%expect_test "a connecting client is observed by the server" =
 ;;
 
 let%expect_test "a second client is rejected while the server is occupied" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let port = Chat_server.Server.port server in
   let%bind first = connect_exn ~port in
   let%bind second = Chat_client.Client.connect ~host ~port in
@@ -68,9 +63,7 @@ let%expect_test "a second client is rejected while the server is occupied" =
 ;;
 
 let%expect_test "after a client disconnects the server resumes and accepts a new one" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let port = Chat_server.Server.port server in
   let%bind c1 = connect_exn ~port in
   let%bind () = Chat_client.Client.close c1 in
@@ -95,9 +88,7 @@ let%expect_test "after a client disconnects the server resumes and accepts a new
 ;;
 
 let%expect_test "the client observes the server disconnecting" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   let%bind () = Chat_server.Server.close server in
   let%bind client_events = collect (Chat_client.Client.events client) in
@@ -111,9 +102,7 @@ let%expect_test "the client observes the server disconnecting" =
 ;;
 
 let%expect_test "an unclean client drop is still observed as a disconnect by the server" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   (* No clean close / no courtesy Disconnected: simulate a crash or network drop. *)
   let%bind () = Chat_client.Client.abort client in
@@ -132,9 +121,7 @@ let%expect_test "an unclean client drop is still observed as a disconnect by the
 (* ------------------------------------------------------------------ *)
 
 let%expect_test "a message delivers exact bytes and the sender sees a roundtrip time" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   (* Arbitrary bytes: all 256 values, no encoding assumptions. *)
   let payload = String.init 256 ~f:Char.of_int_exn in
@@ -166,9 +153,7 @@ let%expect_test "a message delivers exact bytes and the sender sees a roundtrip 
 ;;
 
 let%expect_test "acknowledgment works in both directions" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   let acked = function
     | Ok (_span : Time_ns.Span.t) -> "acked"
@@ -188,9 +173,7 @@ let%expect_test "acknowledgment works in both directions" =
 ;;
 
 let%expect_test "message ids increase monotonically per sender" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   let%bind () =
     Deferred.List.iter ~how:`Sequential [ "a"; "b"; "c" ] ~f:(fun msg ->
@@ -213,56 +196,13 @@ let%expect_test "message ids increase monotonically per sender" =
 ;;
 
 (* ------------------------------------------------------------------ *)
-(* Limits and failure modes                                            *)
+(* Failure modes                                                       *)
 (* ------------------------------------------------------------------ *)
-
-let%expect_test "the server advertises its message-size limit to a connecting client" =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
-  let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
-  printf "client learned limit: %d\n" (Chat_client.Client.max_message_size client);
-  [%expect {| client learned limit: 1024 |}];
-  let%bind () = Chat_client.Client.close client in
-  let%bind () = Chat_server.Server.close server in
-  return ()
-;;
-
-(* [Client.send] is the raw connection primitive (the compliant client refuses an
-   oversized send in the App before ever calling it), so sending oversized here exercises
-   the server's defense against a noncompliant client. *)
-let%expect_test "the server rejects and disconnects a noncompliant client's oversized \
-                 message"
-  =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:8 >>| Or_error.ok_exn
-  in
-  let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
-  let%bind send_result =
-    Chat_client.Client.send client "this is much longer than eight bytes"
-  in
-  (match send_result with
-   | Ok (_span : Time_ns.Span.t) -> print_endline "unexpectedly accepted"
-   | Error e -> printf "rejected: %s\n" (Error.to_string_hum e));
-  let%bind client_events = collect (Chat_client.Client.events client) in
-  show_events client_events;
-  [%expect
-    {|
-    rejected: message exceeds max-message-size
-    peer_connected 127.0.0.1:PORT
-    peer_disconnected
-    |}];
-  let%bind () = Chat_client.Client.close client in
-  let%bind () = Chat_server.Server.close server in
-  return ()
-;;
 
 let%expect_test "an unacknowledged message is reported as failed, never partially \
                  delivered"
   =
-  let%bind server =
-    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
-  in
+  let%bind server = Chat_server.Server.start ~port:0 >>| Or_error.ok_exn in
   let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
   (* Tear the server down, then attempt a send that can never be acked. *)
   let%bind () = Chat_server.Server.close server in

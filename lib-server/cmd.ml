@@ -7,12 +7,6 @@ let command =
          "-port"
          (optional_with_default default int)
          ~doc:(sprintf "PORT listen port (default %d)" default)
-     and max_message_size =
-       let default = Chat.Config.Default.max_message_size in
-       flag
-         "-max-message-size"
-         (optional_with_default default int)
-         ~doc:(sprintf "BYTES maximum allowed message size (default %d)" default)
      and log_file =
        flag
          "-log-file"
@@ -21,7 +15,7 @@ let command =
      in
      fun () ->
        Chat.Cli.run ?log_file (fun () ->
-         match%bind Server.start ~port ~max_message_size with
+         match%bind Server.start ~port with
          | Error error ->
            Log.Global.error_s
              [%message "could not start server" (port : int) (error : Error.t)];

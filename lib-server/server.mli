@@ -5,17 +5,11 @@
 type t
 
 (** Start listening. [port] may be 0 to let the OS choose a free port (see {!port}).
-    [max_message_size] is advertised to a connecting client (so a compliant client won't
-    attempt a larger send) and enforced defensively against a noncompliant one — a larger
-    inbound message is rejected and the connection closed. Returns an error if the port
-    cannot be bound (e.g. it is already in use). *)
-val start : port:int -> max_message_size:int -> t Or_error.t Deferred.t
+    Returns an error if the port cannot be bound (e.g. it is already in use). *)
+val start : port:int -> t Or_error.t Deferred.t
 
 (** The actual port being listened on (useful when [start] was given port 0). *)
 val port : t -> int
-
-(** The server's own message-size limit, for the TUI to respect on its outgoing messages. *)
-val max_message_size : t -> int
 
 (** Stream of locally-observed events: client connects, messages arrive, client
     disconnects, repeated across successive client sessions. *)

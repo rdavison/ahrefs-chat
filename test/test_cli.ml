@@ -21,18 +21,13 @@ let%expect_test "top level lists the client and server subcommands" =
   return ()
 ;;
 
-let%expect_test "server -help documents -port and -max-message-size with defaults" =
+let%expect_test "server -help documents -port with its default" =
   let%bind { Process.Output.stdout; stderr = _stderr; exit_status = _exit_status } =
     run [ "server"; "-help" ]
   in
   let has substring = String.is_substring stdout ~substring in
-  printf
-    "port_flag:%b size_flag:%b port_default:%b size_default:%b\n"
-    (has "-port")
-    (has "-max-message-size")
-    (has "8080")
-    (has "65536");
-  [%expect {| port_flag:true size_flag:true port_default:true size_default:true |}];
+  printf "port_flag:%b port_default:%b\n" (has "-port") (has "8080");
+  [%expect {| port_flag:true port_default:true |}];
   return ()
 ;;
 

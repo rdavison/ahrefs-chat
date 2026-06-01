@@ -64,7 +64,6 @@ test/            # async integration + CLI + signal + TUI-render expect tests
 * When either the client or the server disconnect, the other side should receive a message about the disconnection
 * The conversation window should have no borders
 * Only supports one client connected to one server at a time
-* Maximum message size is configurable via `--max-message-size` on the server CLI (bytes); messages exceeding this are rejected and the connection is closed
 
 # Data model
 
@@ -85,9 +84,8 @@ val send_message : (string, unit Or_error.t) Rpc.Rpc.t
 * **Ack & roundtrip** fall out of RPC: the `send_message` response *is* the
   acknowledgment, and the dispatch duration *is* the roundtrip — no manual ack
   matching, message ids, or framing.
-* **Server busy / size limit**: `register` returns an error when occupied;
-  `send_message`'s server-side implementation returns `Error "message exceeds
-  max-message-size"` and closes the connection for oversized messages.
+* **Server busy**: `register` returns an error when the server is already
+  serving another client.
 * **Disconnect** is observed via `Rpc.Connection.close_finished` (same for clean
   and unclean drops).
 
@@ -111,7 +109,6 @@ roundtrip string shown next to one's own messages).
 * **Second client connects while server is occupied**: the server accepts the websocket/RPC connection but answers the client's `register` RPC with `Error "server busy"`; the client surfaces this as a connect failure. The existing session is unaffected.
 * **Unclean disconnect** (process crash, network drop, SIGKILL): the RPC layer's `close_finished` fires; both sides treat this identically to a clean disconnect — show a disconnection message.
 * **Corrupted / undecodable RPC traffic**: handled by the Async RPC layer, which closes the connection; surfaced as a disconnect.
-* **Message exceeds size limit**: server rejects the message, closes the connection.
 * **Messages in flight at disconnect**: all-or-nothing — no partial delivery, no retry. A message with no ack received is silently dropped.
 
 # Behavior decisions

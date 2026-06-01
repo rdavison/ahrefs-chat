@@ -8,7 +8,6 @@ type t =
   { screen_var : Screen.t Bonsai.Expert.Var.t
   ; stop_requested : bool Bonsai.Expert.Var.t
   ; send : string -> Time_ns.Span.t Or_error.t Deferred.t
-  ; max_message_size : int
   }
 
 let request_stop t = Bonsai.Expert.Var.set t.stop_requested true
@@ -21,10 +20,10 @@ let bridge_incoming_events_into_bonsai_model ~events ~screen_var ~on_disconnect 
          Screen.apply_event ~on_disconnect screen event)))
 ;;
 
-let create ~initial ~events ~send ~on_disconnect ~max_message_size =
+let create ~initial ~events ~send ~on_disconnect =
   let screen_var = Bonsai.Expert.Var.create initial in
   bridge_incoming_events_into_bonsai_model ~events ~screen_var ~on_disconnect;
-  { screen_var; stop_requested = Bonsai.Expert.Var.create false; send; max_message_size }
+  { screen_var; stop_requested = Bonsai.Expert.Var.create false; send }
 ;;
 
 let send_and_record ~screen_var ~send content =
@@ -72,14 +71,12 @@ module Key_handler = struct
     | _ -> None
   ;;
 
-  let on_enter ~screen_var ~send ~max_message_size ~string ~set : t = function
+  let on_enter ~screen_var ~send ~string ~set : t = function
     | Key_press { key = Enter; mods = _mods } ->
       Some
-        (* Empty, or over the server's advertised limit (the input bar shows why):
-           a compliant client doesn't attempt the send. Otherwise send and clear. *)
-        (if String.is_empty string || String.length string > max_message_size
-         then Effect.Ignore
-         else
+        (match String.is_empty string with
+         | true -> Effect.Ignore (* captured, but a no-op *)
+         | false ->
            Effect.Many
              [ Effect.of_deferred_thunk (fun () ->
                  send_and_record ~screen_var ~send string)
@@ -121,13 +118,9 @@ module Style = struct
   ;;
 
   let input ~width = bar ~width ~fg:(rgb ~r:225 ~g:225 ~b:225) ~bg:(rgb ~r:45 ~g:48 ~b:56)
-
-  (* An attention-grabbing fragment (its explicit colour survives the input bar's
-     [with_colors'], which only fills in unspecified colours). *)
-  let warning text = View.with_colors' ~fg:(rgb ~r:235 ~g:140 ~b:90) (View.text text)
 end
 
-let run { stop_requested; screen_var; send; max_message_size } =
+let run { stop_requested; screen_var; send } =
   Bonsai_term.start_with_exit ~dispose:true (fun ~exit ~dimensions (local_ graph) ->
     exit_if_stop_requested ~stop_requested ~exit graph;
     let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
@@ -151,23 +144,12 @@ let run { stop_requested; screen_var; send; max_message_size } =
     let view =
       let%arr scrolled_transcript
       and screen = Bonsai.Expert.Var.value screen_var
-      and { Bonsai_tui_textbox.view = input; string; _ } = textbox
+      and { Bonsai_tui_textbox.view = input; _ } = textbox
       and { Dimensions.width; _ } = dimensions in
-      let input_bar =
-        let length = String.length string in
-        if length > max_message_size
-        then
-          View.hcat
-            [ input
-            ; Style.warning
-                (sprintf "  message too long: %d/%d bytes" length max_message_size)
-            ]
-        else input
-      in
       View.vcat
         [ Style.status ~width (Screen.Status.to_view screen.status)
         ; scrolled_transcript
-        ; Style.input ~width input_bar
+        ; Style.input ~width input
         ]
     in
     let handler =
@@ -176,7 +158,7 @@ let run { stop_requested; screen_var; send; max_message_size } =
       and scroll in
       Key_handler.captured_or_else
         [ Key_handler.on_ctrl_c ~exit
-        ; Key_handler.on_enter ~screen_var ~send ~max_message_size ~string ~set
+        ; Key_handler.on_enter ~screen_var ~send ~string ~set
         ; Key_handler.on_scroll ~scroll
         ]
         ~default:textbox_handler

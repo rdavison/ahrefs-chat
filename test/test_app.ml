@@ -10,7 +10,6 @@ let%expect_test "the controller applies incoming events to its screen" =
       ~events:(Chat.Events.reader events)
       ~send:(fun (_ : string) -> return (Ok (Time_ns.Span.of_ms 1.)))
       ~on_disconnect:Chat.Screen.Status.Waiting
-      ~max_message_size:1024
   in
   let show () =
     (* Let the (async) events-into-model bridge drain before reading. *)

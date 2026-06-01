@@ -13,6 +13,10 @@ val events : t -> Chat.Event.t Pipe.Reader.t
 (** Determined when the connection has closed (e.g. the server disconnected). *)
 val closed : t -> unit Deferred.t
 
+(** The server's message-size limit, learned at connect-time, for the TUI to respect on
+    its outgoing messages (a compliant client never attempts a larger send). *)
+val max_message_size : t -> int
+
 (** Send a message to the server. Resolves with the acknowledgment roundtrip time, or an
     error if the send could not be acknowledged (all-or-nothing: never partially
     delivered). *)

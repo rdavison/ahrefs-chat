@@ -216,8 +216,23 @@ let%expect_test "message ids increase monotonically per sender" =
 (* Limits and failure modes                                            *)
 (* ------------------------------------------------------------------ *)
 
-let%expect_test "a message larger than max-message-size is rejected and closes the \
-                 connection"
+let%expect_test "the server advertises its message-size limit to a connecting client" =
+  let%bind server =
+    Chat_server.Server.start ~port:0 ~max_message_size:max_size >>| Or_error.ok_exn
+  in
+  let%bind client = connect_exn ~port:(Chat_server.Server.port server) in
+  printf "client learned limit: %d\n" (Chat_client.Client.max_message_size client);
+  [%expect {| client learned limit: 1024 |}];
+  let%bind () = Chat_client.Client.close client in
+  let%bind () = Chat_server.Server.close server in
+  return ()
+;;
+
+(* [Client.send] is the raw connection primitive (the compliant client refuses an
+   oversized send in the App before ever calling it), so sending oversized here exercises
+   the server's defense against a noncompliant client. *)
+let%expect_test "the server rejects and disconnects a noncompliant client's oversized \
+                 message"
   =
   let%bind server =
     Chat_server.Server.start ~port:0 ~max_message_size:8 >>| Or_error.ok_exn

@@ -8,10 +8,12 @@ type t =
   { events : Chat.Events.t
   ; current : Rpc.Connection.t option ref
   ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
+  ; max_message_size : int
   }
 
 let events t = Chat.Events.reader t.events
 let port t = Cohttp_async.Server.listening_on t.http_server
+let max_message_size t = t.max_message_size
 
 let start ~port ~max_message_size =
   let events = Chat.Events.create () in
@@ -36,7 +38,7 @@ let start ~port ~max_message_size =
         "server listening"
           ~port:(Cohttp_async.Server.listening_on http_server : int)
           (max_message_size : int)];
-    Ok { events; current; http_server }
+    Ok { events; current; http_server; max_message_size }
 ;;
 
 let send t content =

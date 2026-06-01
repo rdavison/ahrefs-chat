@@ -6,10 +6,12 @@
 type t =
   { conn : Rpc.Connection.t
   ; events : Chat.Events.t
+  ; max_message_size : int (* learned from the server at registration *)
   }
 
 let events t = Chat.Events.reader t.events
 let closed t = Rpc.Connection.close_finished t.conn
+let max_message_size t = t.max_message_size
 
 let connect ~host ~port =
   let uri = Uri.make ~scheme:"ws" ~host ~port ~path:"/" () in
@@ -41,14 +43,14 @@ let connect ~host ~port =
         | Ok result ->
           (match result with
            | Error result_error -> error_handler result_error
-           | Ok () ->
+           | Ok { Chat.Protocol.Limits.max_message_size } ->
              Log.Global.info_s [%message "connected to server" (server : string)];
              Chat.Events.peer_connected events server;
              upon (Rpc.Connection.close_finished conn) (fun () ->
                Log.Global.info_s [%message "disconnected from server" (server : string)];
                Chat.Events.peer_disconnected events;
                Chat.Events.close events);
-             return (Ok { conn; events }))))
+             return (Ok { conn; events; max_message_size }))))
 ;;
 
 let send t content = Chat.Rpc_session.send t.conn content

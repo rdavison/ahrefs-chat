@@ -84,35 +84,57 @@ module Key_handler = struct
              ])
     | _ -> None
   ;;
+
+  (* Scroll the transcript on non-typeable keys only, so letters (incl. j/k) stay
+     available for typing. *)
+  let on_scroll ~(scroll : Bonsai_tui_scroller.Action.t -> unit Effect.t) : t = function
+    | Key_press { key = ASCII 'e'; mods = [ Ctrl ] } -> Some (scroll Down)
+    | Key_press { key = ASCII 'y'; mods = [ Ctrl ] } -> Some (scroll Up)
+    | Key_press { key = Page `Up; mods = _ } -> Some (scroll Up_half_screen)
+    | Key_press { key = Page `Down; mods = _ } -> Some (scroll Down_half_screen)
+    | Mouse { kind = Scroll `Up; _ } -> Some (scroll Up)
+    | Mouse { kind = Scroll `Down; _ } -> Some (scroll Down)
+    | _ -> None
+  ;;
 end
 
 let run { stop_requested; screen_var; send } =
-  Bonsai_term.start_with_exit
-    ~dispose:true
-    (fun ~exit ~dimensions:(_dimensions : Dimensions.t Bonsai.t) (local_ graph) ->
-       exit_if_stop_requested ~stop_requested ~exit graph;
-       let textbox =
-         Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph
-       in
-       let view =
-         let%arr textbox
-         and screen = Bonsai.Expert.Var.value screen_var in
-         View.vcat [ Screen.to_view screen; textbox.Bonsai_tui_textbox.view ]
-       in
-       let handler =
-         let%arr { Bonsai_tui_textbox.string
-                 ; set
-                 ; handler = textbox_handler
-                 ; view = _view
-                 }
-           =
-           textbox
-         in
-         Key_handler.captured_or_else
-           [ Key_handler.on_ctrl_c ~exit
-           ; Key_handler.on_enter ~screen_var ~send ~string ~set
-           ]
-           ~default:textbox_handler
-       in
-       ~view, ~handler)
+  Bonsai_term.start_with_exit ~dispose:true (fun ~exit ~dimensions (local_ graph) ->
+    exit_if_stop_requested ~stop_requested ~exit graph;
+    let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
+    let transcript =
+      let%arr screen = Bonsai.Expert.Var.value screen_var in
+      Screen.transcript_to_view screen
+    in
+    (* The transcript scrolls within the space left between the status line and
+          the input box. *)
+    let transcript_dimensions =
+      let%arr { Dimensions.width; height } = dimensions in
+      { Dimensions.width; height = Int.max 0 (height - 2) }
+    in
+    let%sub ~view:scrolled_transcript, ~inject:scroll, .. =
+      Bonsai_tui_scroller.component
+        ~default_stuck_to_bottom:true
+        ~dimensions:transcript_dimensions
+        transcript
+        graph
+    in
+    let view =
+      let%arr scrolled_transcript
+      and screen = Bonsai.Expert.Var.value screen_var
+      and { Bonsai_tui_textbox.view = input; _ } = textbox in
+      View.vcat [ Screen.Status.to_view screen.status; scrolled_transcript; input ]
+    in
+    let handler =
+      let%arr { Bonsai_tui_textbox.string; set; handler = textbox_handler; view = _view } =
+        textbox
+      and scroll in
+      Key_handler.captured_or_else
+        [ Key_handler.on_ctrl_c ~exit
+        ; Key_handler.on_enter ~screen_var ~send ~string ~set
+        ; Key_handler.on_scroll ~scroll
+        ]
+        ~default:textbox_handler
+    in
+    ~view, ~handler)
 ;;

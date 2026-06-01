@@ -1,5 +1,6 @@
 open Bonsai_test
 open Bonsai_term
+open Bonsai.Let_syntax
 module Screen = Chat.Screen
 
 (* Render a static screen and print it (the surrounding box is drawn by the test
@@ -45,5 +46,51 @@ let%expect_test "a connected conversation shows messages with roundtrips and no 
     │                                        │
     │                                        │
     └────────────────────────────────────────┘
+    |}]
+;;
+
+(* A transcript taller than the viewport is clipped; with the chat's
+   [~default_stuck_to_bottom] it shows the newest lines, and scrolls on input. *)
+let%expect_test "the transcript scroller clips, sticks to the bottom, and scrolls" =
+  let tall_transcript =
+    Bonsai.return
+      (View.vcat (List.init 20 ~f:(fun i -> View.text (sprintf "line-%02d" i))))
+  in
+  let handle =
+    Bonsai_term_test.create_handle
+      ~capability:Not_ansi
+      ~initial_dimensions:{ width = 8; height = 4 }
+      (fun ~dimensions (local_ graph) ->
+         let%sub ~view, ~less_keybindings_handler, .. =
+           Bonsai_tui_scroller.component
+             ~default_stuck_to_bottom:true
+             ~dimensions
+             tall_transcript
+             graph
+         in
+         ~view, ~handler:less_keybindings_handler)
+  in
+  (* Stuck to the bottom: only the newest lines are visible. *)
+  Handle.show handle;
+  [%expect
+    {|
+    ┌────────┐
+    │line-16 │
+    │line-17 │
+    │line-18 │
+    │line-19 │
+    └────────┘
+    |}];
+  (* [k] scrolls up one line (a "less" keybinding), revealing an older line. *)
+  Bonsai_term_test.send_event handle (Key_press { key = ASCII 'k'; mods = [] });
+  Handle.show handle;
+  [%expect
+    {|
+    ┌────────┐
+    │line-15 │
+    │line-16 │
+    │line-17 │
+    │line-18 │
+    └────────┘
     |}]
 ;;

@@ -12,7 +12,8 @@
   chat_client
   chat_server
   bonsai_term
+  bonsai_term_components.scroller
   bonsai_term_test
   bonsai_test)
  (preprocess
-  (pps ppx_jane)))
+  (pps ppx_jane bonsai.ppx_bonsai)))

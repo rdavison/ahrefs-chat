@@ -53,6 +53,10 @@ type t =
   }
 [@@deriving sexp]
 
+(* The transcript on its own (no status line). Kept separate from the status so
+   the app can make just the transcript scrollable. *)
+let transcript_to_view (t : t) = View.vcat (List.map t.transcript ~f:Message.to_view)
+
 (* Borderless: the conversation is a vertical stack of a status line followed by
    the transcript lines. *)
 let to_view { status; transcript } =

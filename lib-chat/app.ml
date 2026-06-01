@@ -98,6 +98,28 @@ module Key_handler = struct
   ;;
 end
 
+(* Make the three regions visually distinct (no borders, per spec): a coloured
+   status header and input footer framing the plain transcript body. Tweak the
+   colours here. *)
+module Style = struct
+  let rgb = Attr.Color.rgb
+
+  (* A full-width coloured bar with [content] left-aligned on it. *)
+  let bar ~width ~fg ~bg content =
+    let height = Int.max 1 (View.height content) in
+    View.zcat
+      [ View.with_colors' ~fg ~bg content
+      ; View.rectangle ~attrs:[ Attr.bg bg ] ~width ~height ()
+      ]
+  ;;
+
+  let status ~width =
+    bar ~width ~fg:(rgb ~r:235 ~g:235 ~b:235) ~bg:(rgb ~r:38 ~g:79 ~b:120)
+  ;;
+
+  let input ~width = bar ~width ~fg:(rgb ~r:225 ~g:225 ~b:225) ~bg:(rgb ~r:45 ~g:48 ~b:56)
+end
+
 let run { stop_requested; screen_var; send } =
   Bonsai_term.start_with_exit ~dispose:true (fun ~exit ~dimensions (local_ graph) ->
     exit_if_stop_requested ~stop_requested ~exit graph;
@@ -122,8 +144,13 @@ let run { stop_requested; screen_var; send } =
     let view =
       let%arr scrolled_transcript
       and screen = Bonsai.Expert.Var.value screen_var
-      and { Bonsai_tui_textbox.view = input; _ } = textbox in
-      View.vcat [ Screen.Status.to_view screen.status; scrolled_transcript; input ]
+      and { Bonsai_tui_textbox.view = input; _ } = textbox
+      and { Dimensions.width; _ } = dimensions in
+      View.vcat
+        [ Style.status ~width (Screen.Status.to_view screen.status)
+        ; scrolled_transcript
+        ; Style.input ~width input
+        ]
     in
     let handler =
       let%arr { Bonsai_tui_textbox.string; set; handler = textbox_handler; view = _view } =

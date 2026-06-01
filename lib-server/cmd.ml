@@ -28,7 +28,12 @@ let command =
            Log.Global.flushed ()
          | Ok connection ->
            Chat.Cli.on_shutdown ~cleanup:(fun () -> Server.close connection);
-           (match%bind Tui.run connection with
+           (* Keep log lines off the terminal while the TUI owns the screen. (A
+              headless run returns [Error] here, with stderr logging restored, and
+              keeps logging to the console as it serves.) *)
+           (match%bind
+              Chat.Cli.with_logs_off_terminal ~log_file (fun () -> Tui.run connection)
+            with
             | Ok () -> Server.close connection
             | Error error ->
               (* No interactive terminal (e.g. running headless): keep serving

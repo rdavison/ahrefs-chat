@@ -30,6 +30,22 @@ let run ?log_file f =
   protect f
 ;;
 
+(* While the TUI owns the terminal, keep log lines off it — on stderr they would be
+   drawn over the UI (the user's connection/message notifications are surfaced in the
+   status bar and transcript instead). Logs directed to a file via [-log-file] keep
+   flowing; stderr logging is paused for the duration and restored afterwards, so a
+   headless run or a post-exit message still reaches the console — as does a bug report
+   if [f] happens to raise. *)
+let with_logs_off_terminal ~log_file f =
+  match log_file with
+  | Some _ -> f ()
+  | None ->
+    Log.Global.set_output [];
+    Monitor.protect f ~finally:(fun () ->
+      Log.Global.set_output [ Log.Output.stderr () ];
+      return ())
+;;
+
 let on_shutdown ~cleanup =
   List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
     Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->

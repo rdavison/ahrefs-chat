@@ -10,6 +10,19 @@
     raised in detached tasks (e.g. RPC handlers) spawned by [f]. *)
 val run : ?log_file:string -> (unit -> unit Deferred.t) -> unit Deferred.t
 
+(** [with_logs_off_terminal ~log_file f] runs [f] — the interactive TUI — with log output
+    kept off the terminal, so log lines aren't drawn over the UI. The user-facing
+    notifications (connection status, message roundtrips) are shown in the TUI itself.
+
+    With [-log-file] set, logs are already going to a file, so [f] runs unchanged.
+    Otherwise stderr logging is paused while [f] runs and restored afterwards — so startup
+    errors (before the TUI), a headless run, post-exit messages, and bug reports still
+    reach the console. *)
+val with_logs_off_terminal
+  :  log_file:string option
+  -> (unit -> 'a Deferred.t)
+  -> 'a Deferred.t
+
 (** Install SIGINT/SIGTERM handlers that run [cleanup] and then shut the process down
     cleanly (exit 0), restoring the terminal. *)
 val on_shutdown : cleanup:(unit -> unit Deferred.t) -> unit

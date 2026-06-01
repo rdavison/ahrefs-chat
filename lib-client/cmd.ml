@@ -29,8 +29,12 @@ let command =
          | Ok connection ->
            Chat.Cli.on_shutdown ~cleanup:(fun () -> Client.close connection);
            (* [Tui.run] returns when the user quits (Ctrl-C) or the server drops
-              us (it is given the connection's [closed] as its stop signal). *)
-           let%bind tui_result = Tui.run connection ~host ~port in
+              us (it is given the connection's [closed] as its stop signal). Keep log
+              lines off the terminal while it owns the screen. *)
+           let%bind tui_result =
+             Chat.Cli.with_logs_off_terminal ~log_file (fun () ->
+               Tui.run connection ~host ~port)
+           in
            Or_error.iter_error tui_result ~f:(fun error ->
              Log.Global.error_s [%message "tui exited with error" (error : Error.t)]);
            let%bind () = Client.close connection in

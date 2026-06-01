@@ -128,6 +128,10 @@ module Style = struct
   ;;
 
   let input ~width = bar ~width ~fg:(rgb ~r:225 ~g:225 ~b:225) ~bg:(rgb ~r:45 ~g:48 ~b:56)
+
+  (* Dim placeholder shown while the input is empty, so it reads as "type here". Its
+     explicit (dim) colour survives the input bar's [with_colors']. *)
+  let ghost text = View.text ~attrs:[ Attr.fg (rgb ~r:130 ~g:130 ~b:140) ] text
 end
 
 let run { stop_requested; screen_var; send } =
@@ -175,11 +179,18 @@ let run { stop_requested; screen_var; send } =
       let%arr scrolled_transcript
       and screen = Bonsai.Expert.Var.value screen_var
       and input
+      and text = editor.Bonsai_tui_text_editor.text
       and { Dimensions.width; _ } = dimensions in
+      (* Empty input shows the placeholder; the moment there's text, show the editor
+         (which carries the cursor) instead. Both are one row tall, so the layout is
+         unchanged either way. *)
+      let input_view =
+        if String.is_empty text then Style.ghost "Type a message..." else input
+      in
       View.vcat
         [ Style.status ~width (Screen.Status.to_view screen.status)
         ; scrolled_transcript
-        ; Style.input ~width input
+        ; Style.input ~width input_view
         ]
     in
     (* Place the terminal cursor where the editor's cursor lands within the whole view. *)

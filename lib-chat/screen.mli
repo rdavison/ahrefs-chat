@@ -17,7 +17,8 @@ module Message : sig
     }
   [@@deriving sexp]
 
-  val to_view : t -> Bonsai_term.View.t
+  (** Render the message, wrapping to [max_width] display columns. *)
+  val to_view : max_width:int -> t -> Bonsai_term.View.t
 end
 
 module Status : sig
@@ -36,11 +37,13 @@ type t =
   }
 [@@deriving sexp_of]
 
-(** Render the screen as a borderless view: a status line above the transcript. *)
-val to_view : t -> Bonsai_term.View.t
+(** Render the screen as a borderless view: a status line above the transcript, with
+    messages wrapped to [max_width]. *)
+val to_view : max_width:int -> t -> Bonsai_term.View.t
 
-(** Render just the transcript (no status line) — the part the app makes scrollable. *)
-val transcript_to_view : t -> Bonsai_term.View.t
+(** Render just the transcript (no status line) — the part the app makes scrollable — with
+    messages wrapped to [max_width]. *)
+val transcript_to_view : max_width:int -> t -> Bonsai_term.View.t
 
 (** Update the screen for an incoming connection event. [on_disconnect] is the status to
     show when the peer leaves (the server resumes [Waiting]; the client shows a

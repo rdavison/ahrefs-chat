@@ -125,8 +125,9 @@ let run { stop_requested; screen_var; send } =
     exit_if_stop_requested ~stop_requested ~exit graph;
     let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
     let transcript =
-      let%arr screen = Bonsai.Expert.Var.value screen_var in
-      Screen.transcript_to_view screen
+      let%arr screen = Bonsai.Expert.Var.value screen_var
+      and { Dimensions.width; _ } = dimensions in
+      Screen.transcript_to_view ~max_width:width screen
     in
     (* The transcript scrolls within the space left between the status line and
           the input box. *)

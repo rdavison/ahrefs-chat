@@ -10,7 +10,8 @@ let show ?(width = 40) ?(height = 6) screen =
     Bonsai_term_test.create_handle_without_handler
       ~capability:Not_ansi
       ~initial_dimensions:{ width; height }
-      (fun ~dimensions:_ (local_ _graph) -> Bonsai.return (Screen.to_view screen))
+      (fun ~dimensions:_ (local_ _graph) ->
+         Bonsai.return (Screen.to_view ~max_width:width screen))
   in
   Handle.show handle
 ;;
@@ -46,6 +47,29 @@ let%expect_test "a connected conversation shows messages with roundtrips and no 
     │                                        │
     │                                        │
     └────────────────────────────────────────┘
+    |}]
+;;
+
+let%expect_test "a message longer than the width wraps onto multiple lines" =
+  show
+    ~width:20
+    { Screen.status = Connected "h"
+    ; transcript =
+        [ { sender = Peer
+          ; content = "this message is definitely longer than twenty columns"
+          ; roundtrip = None
+          }
+        ]
+    };
+  [%expect
+    {|
+    ┌────────────────────┐
+    │-- connected to h --│
+    │(<-): this message  │
+    │is definitely longer│
+    │than twenty columns │
+    │                    │
+    └────────────────────┘
     |}]
 ;;
 

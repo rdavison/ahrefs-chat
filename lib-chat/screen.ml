@@ -22,14 +22,18 @@ module Message = struct
     }
   [@@deriving sexp]
 
-  let to_view { sender; content; roundtrip } =
+  (* Wrap to [max_width] so a long message spills onto more lines rather than being
+     clipped at the edge of the screen. *)
+  let to_view ~max_width { sender; content; roundtrip } =
     let prefix = Sender.message_prefix sender in
     let suffix =
       match roundtrip with
       | Some roundtrip -> sprintf "(%s)" roundtrip
       | None -> ""
     in
-    View.text (sprintf "(%s): %s %s" prefix content suffix)
+    Bonsai_tui_typography.text_wrap
+      ~max_width
+      (sprintf "(%s): %s %s" prefix content suffix)
   ;;
 end
 
@@ -54,13 +58,15 @@ type t =
 [@@deriving sexp]
 
 (* The transcript on its own (no status line). Kept separate from the status so
-   the app can make just the transcript scrollable. *)
-let transcript_to_view (t : t) = View.vcat (List.map t.transcript ~f:Message.to_view)
+   the app can make just the transcript scrollable. Messages wrap to [max_width]. *)
+let transcript_to_view ~max_width (t : t) =
+  View.vcat (List.map t.transcript ~f:(Message.to_view ~max_width))
+;;
 
 (* Borderless: the conversation is a vertical stack of a status line followed by
-   the transcript lines. *)
-let to_view { status; transcript } =
-  View.vcat (Status.to_view status :: List.map transcript ~f:Message.to_view)
+   the (wrapped) transcript lines. *)
+let to_view ~max_width { status; transcript } =
+  View.vcat (Status.to_view status :: List.map transcript ~f:(Message.to_view ~max_width))
 ;;
 
 let apply_event ~on_disconnect (screen : t) (event : Event.t) : t =

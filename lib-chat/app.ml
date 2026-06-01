@@ -71,25 +71,35 @@ module Key_handler = struct
     | _ -> None
   ;;
 
-  let on_enter ~screen_var ~send ~string ~set : t = function
-    | Key_press { key = Enter; mods = _mods } ->
+  (* Plain Enter sends the current input and clears it; [Alt]+Enter (below) inserts a
+     newline instead. *)
+  let on_enter ~screen_var ~send ~text ~set_text : t = function
+    | Key_press { key = Enter; mods = [] } ->
       Some
-        (match String.is_empty string with
+        (match String.is_empty text with
          | true -> Effect.Ignore (* captured, but a no-op *)
          | false ->
            Effect.Many
-             [ Effect.of_deferred_thunk (fun () ->
-                 send_and_record ~screen_var ~send string)
-             ; set ""
+             [ Effect.of_deferred_thunk (fun () -> send_and_record ~screen_var ~send text)
+             ; set_text ""
              ])
     | _ -> None
   ;;
 
-  (* Scroll the transcript on non-typeable keys only, so letters (incl. j/k) stay
-     available for typing. *)
+  (* [Alt]+Enter inserts a literal newline into the input (terminals can't distinguish
+     [Shift]+Enter from plain Enter, so [Alt] is the modifier we can actually see). *)
+  let on_newline
+    ~(send_actions : Bonsai_tui_text_editor.Action.t Nonempty_list.t -> unit Effect.t)
+    : t
+    = function
+    | Key_press { key = Enter; mods = [ Meta ] } ->
+      Some (send_actions (Nonempty_list.singleton Bonsai_tui_text_editor.Action.Newline))
+    | _ -> None
+  ;;
+
+  (* Scroll the transcript on non-typeable keys only, so everything else stays available
+     for editing the input. (Plain letters and Ctrl-chords belong to the editor.) *)
   let on_scroll ~(scroll : Bonsai_tui_scroller.Action.t -> unit Effect.t) : t = function
-    | Key_press { key = ASCII 'e'; mods = [ Ctrl ] } -> Some (scroll Down)
-    | Key_press { key = ASCII 'y'; mods = [ Ctrl ] } -> Some (scroll Up)
     | Key_press { key = Page `Up; mods = _ } -> Some (scroll Up_half_screen)
     | Key_press { key = Page `Down; mods = _ } -> Some (scroll Down_half_screen)
     | Mouse { kind = Scroll `Up; _ } -> Some (scroll Up)
@@ -123,17 +133,36 @@ end
 let run { stop_requested; screen_var; send } =
   Bonsai_term.start_with_exit ~dispose:true (fun ~exit ~dimensions (local_ graph) ->
     exit_if_stop_requested ~stop_requested ~exit graph;
-    let textbox = Bonsai_tui_textbox.component ~is_focused:(Bonsai.return true) graph in
+    (* The input is a multi-line text editor: it word-wraps and grows with its content,
+       up to half the screen (then it scrolls internally). *)
+    let editor =
+      let width =
+        let%arr { Dimensions.width; _ } = dimensions in
+        width
+      in
+      let max_height =
+        let%arr { Dimensions.height; _ } = dimensions in
+        Int.max 1 (height / 2)
+      in
+      Bonsai_tui_text_editor.component
+        ~text_attrs:(Bonsai.return [])
+        ~width
+        ~max_height
+        graph
+    in
+    let input = editor.Bonsai_tui_text_editor.view in
     let transcript =
       let%arr screen = Bonsai.Expert.Var.value screen_var
       and { Dimensions.width; _ } = dimensions in
       Screen.transcript_to_view ~max_width:width screen
     in
-    (* The transcript scrolls within the space left between the status line and
-          the input box. *)
+    (* The transcript fills the space left between the status line (one row) and the
+       input box (however tall it currently is), so the input stays pinned to the bottom
+       and grows upward into the transcript. *)
     let transcript_dimensions =
-      let%arr { Dimensions.width; height } = dimensions in
-      { Dimensions.width; height = Int.max 0 (height - 2) }
+      let%arr { Dimensions.width; height } = dimensions
+      and input in
+      { Dimensions.width; height = Int.max 0 (height - 1 - View.height input) }
     in
     let%sub ~view:scrolled_transcript, ~inject:scroll, .. =
       Bonsai_tui_scroller.component
@@ -145,7 +174,7 @@ let run { stop_requested; screen_var; send } =
     let view =
       let%arr scrolled_transcript
       and screen = Bonsai.Expert.Var.value screen_var
-      and { Bonsai_tui_textbox.view = input; _ } = textbox
+      and input
       and { Dimensions.width; _ } = dimensions in
       View.vcat
         [ Style.status ~width (Screen.Status.to_view screen.status)
@@ -153,16 +182,34 @@ let run { stop_requested; screen_var; send } =
         ; Style.input ~width input
         ]
     in
+    (* Place the terminal cursor where the editor's cursor lands within the whole view. *)
+    let set_cursor = Effect.set_cursor graph in
+    let cursor =
+      let%arr view
+      and get_cursor_position = editor.Bonsai_tui_text_editor.get_cursor_position in
+      Option.map (get_cursor_position view) ~f:(fun position ->
+        { Cursor.position; kind = Cursor.Kind.Bar_blinking })
+    in
+    Bonsai.Edge.on_change
+      ~trigger:`After_display
+      ~equal:[%equal: Cursor.t option]
+      cursor
+      ~callback:
+        (let%arr set_cursor in
+         fun cursor -> set_cursor cursor)
+      graph;
     let handler =
-      let%arr { Bonsai_tui_textbox.string; set; handler = textbox_handler; view = _view } =
-        textbox
+      let%arr text = editor.Bonsai_tui_text_editor.text
+      and set_text = editor.Bonsai_tui_text_editor.set_text
+      and send_actions = editor.Bonsai_tui_text_editor.send_actions
       and scroll in
       Key_handler.captured_or_else
         [ Key_handler.on_ctrl_c ~exit
-        ; Key_handler.on_enter ~screen_var ~send ~string ~set
+        ; Key_handler.on_enter ~screen_var ~send ~text ~set_text
+        ; Key_handler.on_newline ~send_actions
         ; Key_handler.on_scroll ~scroll
         ]
-        ~default:textbox_handler
+        ~default:(Bonsai_tui_text_editor.default_keybindings_handler send_actions)
     in
     ~view, ~handler)
 ;;

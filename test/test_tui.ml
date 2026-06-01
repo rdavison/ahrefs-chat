@@ -73,6 +73,24 @@ let%expect_test "a message longer than the width wraps onto multiple lines" =
     |}]
 ;;
 
+let%expect_test "a multi-line message (composed with Alt+Enter) keeps its line breaks" =
+  show
+    ~width:20
+    { Screen.status = Connected "h"
+    ; transcript = [ { sender = Me; content = "line one\nline two"; roundtrip = None } ]
+    };
+  [%expect
+    {|
+    ┌────────────────────┐
+    │-- connected to h --│
+    │(->): line one      │
+    │line two            │
+    │                    │
+    │                    │
+    └────────────────────┘
+    |}]
+;;
+
 (* A transcript taller than the viewport is clipped; with the chat's
    [~default_stuck_to_bottom] it shows the newest lines, and scrolls on input. *)
 let%expect_test "the transcript scroller clips, sticks to the bottom, and scrolls" =

@@ -6,9 +6,9 @@
   core
   async
   bonsai_term
-  bonsai_term_components.textbox
   bonsai_term_components.scroller
-  bonsai_term_components.typography)
+  bonsai_term_components.typography
+  bonsai_term_components.text_editor)
  (inline_tests)
  (preprocess
   (pps ppx_jane bonsai.ppx_bonsai)))

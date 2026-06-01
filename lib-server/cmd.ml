@@ -8,10 +8,11 @@ let command =
          (optional_with_default default int)
          ~doc:(sprintf "PORT listen port (default %d)" default)
      and max_message_size =
+       let default = Chat.Config.Default.max_message_size in
        flag
          "-max-message-size"
-         (optional_with_default 65536 int)
-         ~doc:"BYTES maximum allowed message size (default 65536)"
+         (optional_with_default default int)
+         ~doc:(sprintf "BYTES maximum allowed message size (default %d)" default)
      and log_file =
        flag
          "-log-file"
@@ -20,15 +21,15 @@ let command =
      in
      fun () ->
        Chat.Cli.run ?log_file (fun () ->
-         match%bind Connection.start ~port ~max_message_size with
+         match%bind Server.start ~port ~max_message_size with
          | Error error ->
            Log.Global.error_s
              [%message "could not start server" (port : int) (error : Error.t)];
            Log.Global.flushed ()
          | Ok connection ->
-           Chat.Cli.on_shutdown ~cleanup:(fun () -> Connection.close connection);
+           Chat.Cli.on_shutdown ~cleanup:(fun () -> Server.close connection);
            (match%bind Tui.run connection with
-            | Ok () -> Connection.close connection
+            | Ok () -> Server.close connection
             | Error error ->
               (* No interactive terminal (e.g. running headless): keep serving
                  until a shutdown signal arrives. *)

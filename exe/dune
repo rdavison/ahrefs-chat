@@ -4,4 +4,4 @@
  (package ahrefs-chat)
  (flags
   (:standard -open Core -open Async))
- (libraries core async core_unix.command_unix client server))
+ (libraries core async core_unix.command_unix chat_client chat_server))

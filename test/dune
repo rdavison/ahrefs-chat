@@ -9,8 +9,8 @@
   async
   core_unix.signal_unix
   chat
-  client
-  server
+  chat_client
+  chat_server
   bonsai_term
   bonsai_term_test
   bonsai_test)

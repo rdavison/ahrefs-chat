@@ -9,7 +9,7 @@ let show ?(width = 40) ?(height = 6) screen =
     Bonsai_term_test.create_handle_without_handler
       ~capability:Not_ansi
       ~initial_dimensions:{ width; height }
-      (fun ~dimensions:_ (local_ _graph) -> Bonsai.return (Screen.render screen))
+      (fun ~dimensions:_ (local_ _graph) -> Bonsai.return (Screen.to_view screen))
   in
   Handle.show handle
 ;;
@@ -32,8 +32,8 @@ let%expect_test "a connected conversation shows messages with roundtrips and no 
   show
     { Screen.status = Connected "127.0.0.1"
     ; transcript =
-        [ { sender = `Peer; content = "hi there"; roundtrip = None }
-        ; { sender = `Me; content = "hello"; roundtrip = Some "0.42ms" }
+        [ { sender = Peer; content = "hi there"; roundtrip = None }
+        ; { sender = Me; content = "hello"; roundtrip = Some "0.42ms" }
         ]
     };
   [%expect

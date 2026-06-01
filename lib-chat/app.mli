@@ -1,17 +1,25 @@
 (** The interactive bonsai_term chat TUI (the controller over {!Chat.Screen}). *)
 
-(** Run the chat TUI until the user quits (Ctrl-C) or [stop] becomes determined, whichever
-    comes first. Incoming [events] update the transcript and connection status (via
-    {!Chat.Screen.apply_event}); pressing Enter sends the input box contents via [send]
-    and records the roundtrip. [on_disconnect] is the status to show when the peer leaves.
+type t
 
-    [stop] lets the caller drive the exit: the client passes the connection's [closed] (so
-    a server drop exits the TUI instead of hanging); the server passes [Deferred.never ()]
-    (it resumes waiting on a client drop, exiting only on Ctrl-C). *)
-val run
+(** Build a chat app: a {!Chat.Screen} model that consumes [events] (applying
+    {!Chat.Screen.apply_event} with [on_disconnect]) and sends via [send]. The TUI is not
+    started yet — call {!run}. *)
+val create
   :  initial:Screen.t
   -> events:Event.t Pipe.Reader.t
   -> send:(string -> Time_ns.Span.t Or_error.t Deferred.t)
-  -> on_disconnect:Screen.status
-  -> stop:unit Deferred.t
-  -> unit Deferred.Or_error.t
+  -> on_disconnect:Screen.Status.t
+  -> t
+
+(** Ask the running TUI to exit (e.g. wire this to the connection closing, so a server
+    drop exits the client instead of hanging). *)
+val request_stop : t -> unit
+
+(** The current on-screen model. Useful for observing the controller in tests without
+    running the bonsai_term loop. *)
+val screen : t -> Screen.t
+
+(** Run the TUI until the user quits (Ctrl-C) or {!request_stop} is called. Pressing Enter
+    sends the input box contents via [send] and records the roundtrip. *)
+val run : t -> unit Deferred.Or_error.t

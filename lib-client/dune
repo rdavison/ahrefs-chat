@@ -1,5 +1,5 @@
 (library
- (name client)
+ (name chat_client)
  (flags
   (:standard -open Core -open Async))
  (libraries

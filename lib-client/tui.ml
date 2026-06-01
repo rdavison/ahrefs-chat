@@ -1,9 +1,13 @@
-let run connection ~server =
-  Chat.App.run
-    ~initial:{ Chat.Screen.status = Connected server; transcript = [] }
-    ~events:(Connection.events connection)
-    ~send:(Connection.send connection)
-    ~on_disconnect:(Chat.Screen.Disconnected "server disconnected")
-      (* Exit the TUI when the server drops us, instead of hanging. *)
-    ~stop:(Connection.closed connection)
+let run connection ~host ~port =
+  let server = sprintf "%s:%d" host port in
+  let app =
+    Chat.App.create
+      ~initial:{ Chat.Screen.status = Connected server; transcript = [] }
+      ~events:(Client.events connection)
+      ~send:(Client.send connection)
+      ~on_disconnect:(Chat.Screen.Status.Disconnected "server disconnected")
+  in
+  (* Exit the TUI when the server drops us, instead of hanging. *)
+  upon (Client.closed connection) (fun () -> Chat.App.request_stop app);
+  Chat.App.run app
 ;;

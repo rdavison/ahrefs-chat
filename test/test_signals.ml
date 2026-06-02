@@ -17,7 +17,10 @@ let server_handles signal =
   in
   let pid = Process.pid process in
   let wait = Process.collect_output_and_wait process in
-  let%bind () = Clock_ns.after (Time_ns.Span.of_sec 0.5) in
+  (* Wait until the server has finished starting (and installed its signal handlers)
+     before signalling, so this exercises the handler rather than racing process startup
+     and hitting the OS default disposition. *)
+  let%bind () = Clock_ns.after (Time_ns.Span.of_sec 2.0) in
   let stayed_up = Option.is_none (Deferred.peek wait) in
   if stayed_up
   then (

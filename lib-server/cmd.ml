@@ -15,13 +15,14 @@ let command =
      in
      fun () ->
        Chat.Cli.run ?log_file (fun () ->
+         let register_cleanup = Chat.Cli.on_shutdown () in
          match%bind Server.start ~port with
          | Error error ->
            Log.Global.error_s
              [%message "could not start server" (port : int) (error : Error.t)];
            Log.Global.flushed ()
          | Ok connection ->
-           Chat.Cli.on_shutdown ~cleanup:(fun () -> Server.close connection);
+           register_cleanup (fun () -> Server.close connection);
            (* Keep log lines off the terminal while the TUI owns the screen. (A
               headless run returns [Error] here, with stderr logging restored, and
               keeps logging to the console as it serves.) *)

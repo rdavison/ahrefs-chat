@@ -17,6 +17,7 @@ let command =
      in
      fun () ->
        Chat.Cli.run ?log_file (fun () ->
+         let register_cleanup = Chat.Cli.on_shutdown () in
          match%bind Client.connect ~host ~port with
          | Error error ->
            Log.Global.error_s
@@ -27,7 +28,7 @@ let command =
                  (error : Error.t)];
            Log.Global.flushed ()
          | Ok connection ->
-           Chat.Cli.on_shutdown ~cleanup:(fun () -> Client.close connection);
+           register_cleanup (fun () -> Client.close connection);
            (* [Tui.run] returns when the user quits (Ctrl-C) or the server drops
               us (it is given the connection's [closed] as its stop signal). Keep log
               lines off the terminal while it owns the screen. *)

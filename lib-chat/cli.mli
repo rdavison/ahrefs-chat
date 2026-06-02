@@ -23,6 +23,8 @@ val with_logs_off_terminal
   -> (unit -> 'a Deferred.t)
   -> 'a Deferred.t
 
-(** Install SIGINT/SIGTERM handlers that run [cleanup] and then shut the process down
-    cleanly (exit 0), restoring the terminal. *)
-val on_shutdown : cleanup:(unit -> unit Deferred.t) -> unit
+(** Install SIGINT/SIGTERM handlers immediately — before binding a port or connecting — so
+    a signal arriving during startup still shuts the process down cleanly (exit 0,
+    restoring the terminal) rather than via the OS default disposition. Returns a function
+    to register the cleanup to run on shutdown, once there is a connection to close. *)
+val on_shutdown : unit -> (unit -> unit Deferred.t) -> unit

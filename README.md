@@ -8,23 +8,29 @@ time** for that acknowledgment. When either side disconnects, the other is told.
 Written in OCaml on Jane Street's stack: the wire protocol is **Async RPC carried over a
 WebSocket**, and the UI is a **`bonsai_term`** terminal app.
 
-See [`docs/SPEC.md`](docs/SPEC.md) for the full specification, design decisions, and data
-model.
+## Behavior
 
-## What it does
+A session looks like this. The sender sees the roundtrip time of the acknowledgment; the
+receiver sees the message prefixed with `(<-)`:
 
-- **Server / client modes** from a single binary (`ahrefs-chat server` / `ahrefs-chat client <host>`).
-- **Bidirectional messaging** with automatic acknowledgment; the sender sees the roundtrip time.
-- **Content-agnostic wire protocol** — a message is an opaque byte string, so any bytes
-  (including non-UTF-8 / binary) are delivered exactly, all-or-nothing.
-- **One client at a time** — a second client is cleanly rejected with `server busy`.
-- **Disconnects are handled** symmetrically (clean or unclean): the client exits, the server
-  resumes waiting for a new client.
-- **TUI niceties**: a scrollable transcript, long messages wrap, and a growing multi-line
-  input (Enter sends, **Alt+Enter** inserts a newline).
-- **Robust by construction**: expected failures are values (`Or_error`), never exceptions;
-  uncaught exceptions are trapped and logged as bugs; SIGINT/SIGTERM shut down cleanly and
-  restore the terminal.
+```
+-- connected to 127.0.0.1:54012 --
+(->): anyone there? (284.917us)
+(<-): yes, hello!
+```
+
+- **One client at a time.** A second client is rejected at connect with `server busy`; the
+  running session is unaffected.
+- **All-or-nothing.** A message is either acknowledged (and shows its roundtrip) or fails
+  (and shows `not delivered`) — never partially sent.
+- **Any bytes.** Message content is opaque, so binary / non-UTF-8 data is delivered exactly.
+  (In the terminal it renders as replacement characters, but the bytes are intact.)
+- **Disconnects.** If the client leaves — quit, `Ctrl-C`, crash, or a dropped network — the
+  server reports it and returns to waiting for a new client; the transcript stays on screen.
+  If the server leaves, the client shows `server disconnected` and exits. It does not
+  auto-reconnect; re-run it to connect again.
+- **Input.** A scrollable transcript above a multi-line input that grows as you type:
+  `Enter` sends, `Alt+Enter` adds a newline, and long messages wrap.
 
 ## Requirements
 
@@ -129,5 +135,4 @@ A single binary with `server` / `client` subcommands sits on top of three librar
 
 The connection is **bidirectional** — both peers implement the RPCs — so the acknowledgment
 and roundtrip fall straight out of RPC (the `send_message` response *is* the ack; its
-dispatch duration *is* the roundtrip), with no manual ack matching or framing. See
-[`docs/SPEC.md`](docs/SPEC.md) for the directory map and the rationale.
+dispatch duration *is* the roundtrip), with no manual ack matching or framing.

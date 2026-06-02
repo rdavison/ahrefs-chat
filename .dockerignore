@@ -1,7 +1,11 @@
-_build/
-_opam/
-.git/
-test/
-docs/
-# Vendored ocaml-lsp clone — local editor tooling only, never part of the build.
-vendor/
+# Allowlist: send only the build inputs to the Docker daemon — this mirrors the
+# Dockerfile's COPY list. Everything else (vendored tooling, tests, docs, build
+# artifacts, VCS) is excluded by default, so nothing is dropped by guessing what is
+# "dev-only". To add a build input (e.g. a vendored *runtime* dependency), whitelist
+# it here and COPY it in the Dockerfile.
+*
+!dune-project
+!lib-chat
+!lib-client
+!lib-server
+!exe

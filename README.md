@@ -64,9 +64,10 @@ Create the OxCaml switch, install dependencies, and build:
 opam switch create . 5.2.0+ox \
   --repos ox=git+https://github.com/oxcaml/opam-repository.git#dde24fbc07390ada8c41508871d4741e06069241,default
 
-# Dependencies are declared once in dune-project (generated into ahrefs-chat.opam).
-# `--with-test` also pulls the test-only deps so `dune test` works.
-opam install . --deps-only --with-test
+# Dependencies are declared in dune-project (-> ahrefs-chat.opam); ahrefs-chat.opam.locked
+# pins exact transitive versions. --locked installs precisely those; --with-test also
+# pulls the test-only deps so `dune test` works.
+opam install . --deps-only --locked --with-test
 
 dune build
 ```

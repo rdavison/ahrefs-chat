@@ -6,6 +6,7 @@
 *
 !dune-project
 !ahrefs-chat.opam
+!ahrefs-chat.opam.locked
 !lib-chat
 !lib-client
 !lib-server

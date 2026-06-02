@@ -42,9 +42,11 @@ RUN opam init --bare --disable-sandboxing -y \
 WORKDIR /app
 
 # Install dependencies first, so this layer is cached unless the dependency set changes.
-# The deps are declared once in dune-project and generated into ahrefs-chat.opam.
-COPY dune-project ahrefs-chat.opam ./
-RUN opam install . --deps-only -y
+# Deps are declared in dune-project (-> ahrefs-chat.opam); ahrefs-chat.opam.locked pins
+# the exact transitive versions, and --locked installs precisely those (together with the
+# pinned repo above, the dependency set is fully reproducible).
+COPY dune-project ahrefs-chat.opam ahrefs-chat.opam.locked ./
+RUN opam install . --deps-only --locked -y
 
 # Then the sources, and build the release binary.
 COPY lib-chat lib-chat

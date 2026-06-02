@@ -6,7 +6,7 @@
 
 type t =
   { events : Chat.Events.t
-  ; current : Rpc.Connection.t option ref
+  ; slot : Slot.t
   ; http_server : (Socket.Address.Inet.t, int) Cohttp_async.Server.t
   }
 
@@ -15,14 +15,14 @@ let port t = Cohttp_async.Server.listening_on t.http_server
 
 let start ~port =
   let events = Chat.Events.create () in
-  let current = ref None in
+  let slot = Slot.none () in
   let monitored_http_server =
     (* [serve] raises (in its monitor) if the port cannot be bound, e.g. it is
      already in use; surface that as an error rather than a raw exception. *)
     Monitor.try_with ~extract_exn:true (fun () ->
       Rpc_websocket.Rpc.serve
         ~where_to_listen:(Tcp.Where_to_listen.of_port port)
-        ~implementations:(Rpc_implementations.implementations ~current ~events)
+        ~implementations:(Rpc_implementations.implementations ~slot ~events)
         ~initial_connection_state:(fun () _initiated_from address conn ->
           conn, Socket.Address.Inet.to_string address)
         ())
@@ -33,11 +33,11 @@ let start ~port =
     Log.Global.info_s
       [%message
         "server listening" ~port:(Cohttp_async.Server.listening_on http_server : int)];
-    Ok { events; current; http_server }
+    Ok { events; slot; http_server }
 ;;
 
 let send t content =
-  match !(t.current) with
+  match Slot.connected t.slot with
   | None -> return (Or_error.error_string "no client connected")
   | Some conn -> Chat.Protocol.Send_message.dispatch conn content
 ;;
@@ -45,7 +45,7 @@ let send t content =
 let close t =
   let%bind () = Cohttp_async.Server.close t.http_server in
   let%bind () =
-    match !(t.current) with
+    match Slot.connected t.slot with
     | Some conn -> Rpc.Connection.close conn
     | None -> return ()
   in
@@ -54,7 +54,7 @@ let close t =
 ;;
 
 let abort t =
-  match !(t.current) with
+  match Slot.connected t.slot with
   | Some conn -> Rpc.Connection.close conn
   | None -> return ()
 ;;

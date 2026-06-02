@@ -22,28 +22,26 @@ Requirements:
 
 lib-chat/        # the shared "chat" library (module Chat)
   protocol.ml    # the RPC wire protocol (register, send_message)
-  rpc_session.ml # shared send (dispatch+roundtrip) + the local Events stream
+  rpc_session.ml # shared send: dispatch + roundtrip timing
+  events.ml      # the local event stream (pipe + per-message id counter)
   event.ml       # locally-observed connection events (Peer_connected, ...)
-  screen.ml      # pure TUI view model: Screen type, render, apply_event
-  app.ml         # interactive bonsai_term TUI driver (run)
+  screen.ml      # pure TUI view model: Screen type, render (+ wrapping), apply_event
+  app.ml         # interactive bonsai_term TUI driver: text-editor input, scrollback
   config.ml      # default host / port
   cli.ml         # shared CLI infra: run (logging + uncaught-exception trap), on_shutdown
-  dune
-lib-client/
-  connection.ml  # Client.Connection: dial server, bidirectional RPC, send/events/closed
+lib-client/      # library chat_client (module Client)
+  client.ml      # dial server, bidirectional RPC, send/events/closed
+  rpc_implementations.ml  # the client's side of send_message (receiving)
   tui.ml         # thin wrapper over Chat.App.run
   cmd.ml         # Core.Command entry: connect + TUI (via Chat.Cli)
-  dune
-lib-server/
-  connection.ml  # Server.Connection: serve RPC-over-websocket, one client at a time
+lib-server/      # library chat_server (module Server)
+  server.ml      # serve RPC-over-websocket, one client at a time
+  rpc_implementations.ml  # register (single-client slot) + send_message (receiving)
   tui.ml         # thin wrapper over Chat.App.run
   cmd.ml         # Core.Command entry: start + TUI (via Chat.Cli)
-  dune
 exe/
-  main.ml        # single binary; client/server subcommands; log setup
-  dune
-test/            # async integration + CLI + signal + TUI-render expect tests
-  dune
+  main.ml        # single binary; client/server subcommands
+test/            # async integration + CLI + signal + TUI-render + controller expect tests
 
 # Technical decisions common to both client and server
 

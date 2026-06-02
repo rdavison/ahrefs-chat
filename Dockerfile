@@ -38,7 +38,7 @@ WORKDIR /app
 
 # Sources (see .dockerignore for what is excluded).
 COPY dune-project ./
-COPY lib-shared lib-shared
+COPY lib-chat lib-chat
 COPY lib-client lib-client
 COPY lib-server lib-server
 COPY exe exe

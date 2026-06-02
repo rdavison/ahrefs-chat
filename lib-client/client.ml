@@ -36,21 +36,18 @@ let connect ~host ~port =
          Chat.Events.close events;
          Error error
        in
-       (match%bind Rpc.Rpc.dispatch Chat.Protocol.register conn () with
-        | Error dispatch_error -> error_handler dispatch_error
-        | Ok result ->
-          (match result with
-           | Error result_error -> error_handler result_error
-           | Ok () ->
-             Log.Global.info_s [%message "connected to server" (server : string)];
-             Chat.Events.peer_connected events server;
-             upon (Rpc.Connection.close_finished conn) (fun () ->
-               Log.Global.info_s [%message "disconnected from server" (server : string)];
-               Chat.Events.peer_disconnected events;
-               Chat.Events.close events);
-             return (Ok { conn; events }))))
+       (match%bind Chat.Protocol.Register.dispatch conn with
+        | Error error -> error_handler error
+        | Ok () ->
+          Log.Global.info_s [%message "connected to server" (server : string)];
+          Chat.Events.peer_connected events server;
+          upon (Rpc.Connection.close_finished conn) (fun () ->
+            Log.Global.info_s [%message "disconnected from server" (server : string)];
+            Chat.Events.peer_disconnected events;
+            Chat.Events.close events);
+          return (Ok { conn; events })))
 ;;
 
-let send t content = Chat.Rpc_session.send t.conn content
+let send t content = Chat.Protocol.Send_message.dispatch t.conn content
 let close t = Rpc.Connection.close t.conn
 let abort t = Rpc.Connection.close t.conn

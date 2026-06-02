@@ -1,11 +1,22 @@
-(** The chat wire protocol: Async RPCs carried over a websocket. Both peers implement
-    these so either side can send to the other. The message payload is a raw byte string
-    (binprot), so no assumptions are made about its contents. *)
+(** The chat wire protocol: Async RPCs carried over a websocket, implemented by both peers
+    so either side can send to the other. Each RPC lives in its own sub-module with the
+    RPC value ([rpc], for [implement]ing it) and the caller-side [dispatch]; [dispatch]
+    flattens the transport and application error layers into one [Or_error]. *)
 
-(** A connecting client claims the server's single session slot. The response is [Error]
-    when the server is already serving another client ("server busy"). *)
-val register : (unit, unit Or_error.t) Rpc.Rpc.t
+module Register : sig
+  (** A connecting client claims the server's single session slot. *)
+  val rpc : (unit, unit Or_error.t) Rpc.Rpc.t
 
-(** Deliver one message. The response is the acknowledgment; the dispatch duration is the
-    roundtrip time the sender displays. *)
-val send_message : (string, unit Or_error.t) Rpc.Rpc.t
+  (** Claim the slot. [Error] if the server is already serving another client ("server
+      busy") or the dispatch itself fails. *)
+  val dispatch : Rpc.Connection.t -> unit Or_error.t Deferred.t
+end
+
+module Send_message : sig
+  (** Deliver one message (a raw byte string — no assumptions about its contents). *)
+  val rpc : (string, unit Or_error.t) Rpc.Rpc.t
+
+  (** Send [content] and return the acknowledgment roundtrip (the dispatch duration), or
+      an error if it was not acknowledged (all-or-nothing: never partially delivered). *)
+  val dispatch : Rpc.Connection.t -> string -> Time_ns.Span.t Or_error.t Deferred.t
+end

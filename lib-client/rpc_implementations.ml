@@ -1,5 +1,5 @@
 let send ~events =
-  Rpc.Rpc.implement Chat.Protocol.send_message (fun () content ->
+  Rpc.Rpc.implement Chat.Protocol.Send_message.rpc (fun () content ->
     Chat.Events.message events content;
     return (Ok ()))
 ;;

@@ -1,5 +1,5 @@
 let register ~current ~events =
-  Rpc.Rpc.implement Chat.Protocol.register (fun (conn, address) () ->
+  Rpc.Rpc.implement Chat.Protocol.Register.rpc (fun (conn, address) () ->
     match !current with
     | Some _existing -> return (Or_error.error_string "server busy")
     | None ->
@@ -18,7 +18,7 @@ let register ~current ~events =
 ;;
 
 let send ~events =
-  Rpc.Rpc.implement Chat.Protocol.send_message (fun (_conn, _address) content ->
+  Rpc.Rpc.implement Chat.Protocol.Send_message.rpc (fun (_conn, _address) content ->
     Chat.Events.message events content;
     return (Ok ()))
 ;;

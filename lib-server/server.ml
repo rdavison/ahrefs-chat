@@ -39,7 +39,7 @@ let start ~port =
 let send t content =
   match !(t.current) with
   | None -> return (Or_error.error_string "no client connected")
-  | Some conn -> Chat.Rpc_session.send conn content
+  | Some conn -> Chat.Protocol.Send_message.dispatch conn content
 ;;
 
 let close t =

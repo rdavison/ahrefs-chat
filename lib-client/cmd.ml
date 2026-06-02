@@ -17,7 +17,7 @@ let command =
      in
      fun () ->
        Chat.Cli.run ?log_file (fun () ->
-         let register_cleanup = Chat.Cli.on_shutdown () in
+         Chat.Cli.on_shutdown ();
          match%bind Client.connect ~host ~port with
          | Error error ->
            Log.Global.error_s
@@ -28,7 +28,8 @@ let command =
                  (error : Error.t)];
            Log.Global.flushed ()
          | Ok connection ->
-           register_cleanup (fun () -> Client.close connection);
+           (* Close on any exit path (clean quit or signal). *)
+           Shutdown.at_shutdown (fun () -> Client.close connection);
            (* [Tui.run] returns when the user quits (Ctrl-C) or the server drops
               us (it is given the connection's [closed] as its stop signal). Keep log
               lines off the terminal while it owns the screen. *)
@@ -38,7 +39,6 @@ let command =
            in
            Or_error.iter_error tui_result ~f:(fun error ->
              Log.Global.error_s [%message "tui exited with error" (error : Error.t)]);
-           let%bind () = Client.close connection in
            Log.Global.info_s [%message "disconnected"];
            Log.Global.flushed ()))
 ;;

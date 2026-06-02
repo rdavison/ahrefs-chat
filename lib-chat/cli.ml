@@ -47,16 +47,10 @@ let with_logs_off_terminal ~log_file f =
 ;;
 
 let on_shutdown () =
-  (* Install the handlers immediately, before any startup work, so a signal that lands
-     during startup still exits cleanly (0) instead of via the OS default disposition
-     (terminate). The cleanup is settable so the caller can register it once there is a
-     connection to close. *)
-  let cleanup = ref (fun () -> return ()) in
+  (* Catch SIGINT/SIGTERM and shut down cleanly (exit 0) — which runs any
+     [Shutdown.at_shutdown] cleanups and lets bonsai_term restore the terminal — instead
+     of the OS default disposition (terminate). Install before startup, so a signal during
+     startup is handled too. *)
   List.iter [ Signal.term; Signal.int ] ~f:(fun signal ->
-    Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) ->
-      don't_wait_for
-        (let%bind () = !cleanup () in
-         Shutdown.shutdown 0;
-         return ())));
-  fun new_cleanup -> cleanup := new_cleanup
+    Signal.handle [ signal ] ~f:(fun (_signal : Signal.t) -> Shutdown.shutdown 0))
 ;;

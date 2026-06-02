@@ -23,8 +23,8 @@ val with_logs_off_terminal
   -> (unit -> 'a Deferred.t)
   -> 'a Deferred.t
 
-(** Install SIGINT/SIGTERM handlers immediately — before binding a port or connecting — so
-    a signal arriving during startup still shuts the process down cleanly (exit 0,
-    restoring the terminal) rather than via the OS default disposition. Returns a function
-    to register the cleanup to run on shutdown, once there is a connection to close. *)
-val on_shutdown : unit -> (unit -> unit Deferred.t) -> unit
+(** Install SIGINT/SIGTERM handlers — call this before startup (binding a port,
+    connecting) so a signal arriving during startup is handled too. They shut the process
+    down cleanly (exit 0): running any {!Async.Shutdown.at_shutdown} cleanups and
+    restoring the terminal, rather than the OS default disposition. *)
+val on_shutdown : unit -> unit

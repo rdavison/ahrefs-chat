@@ -5,6 +5,7 @@
 # it here and COPY it in the Dockerfile.
 *
 !dune-project
+!ahrefs-chat.opam
 !lib-chat
 !lib-client
 !lib-server

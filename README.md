@@ -59,15 +59,14 @@ Type a message and press Enter on either side; the sender sees the roundtrip tim
 Create the OxCaml switch, install dependencies, and build:
 
 ```sh
+# The OxCaml opam repo is pinned to a commit for reproducibility (the same pin the
+# Dockerfile uses); drop the `#...` to track its tip instead.
 opam switch create . 5.2.0+ox \
-  --repos ox=git+https://github.com/oxcaml/opam-repository.git,default
+  --repos ox=git+https://github.com/oxcaml/opam-repository.git#dde24fbc07390ada8c41508871d4741e06069241,default
 
-opam install -y \
-  async async_rpc_kernel async_rpc_websocket async_websocket \
-  bonsai bonsai_term bonsai_term_components \
-  cohttp_async_websocket core core_unix dune uri \
-  ppx_jane ppx_expect \
-  bonsai_term_test bonsai_test          # (the last two are only needed to run the tests)
+# Dependencies are declared once in dune-project (generated into ahrefs-chat.opam).
+# `--with-test` also pulls the test-only deps so `dune test` works.
+opam install . --deps-only --with-test
 
 dune build
 ```

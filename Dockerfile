@@ -1,15 +1,16 @@
 # One-on-one chat — built on OxCaml on a recent Debian.
 #
-# Note: this image compiles the OxCaml compiler and the Jane Street dependency
-# tree (bonsai, async, cohttp, ...) from source, so the first build takes a
-# while. It is a single stage on purpose: the native binary links several system
-# shared libraries (openssl, gmp, libev, ffi, zlib), and keeping the build image as
-# the runtime image guarantees they are all present.
-FROM debian:bookworm-slim
+# Multi-stage: the `build` stage compiles the OxCaml compiler and the Jane Street
+# dependency tree from source (a large, slow, one-time cost). The `runtime` stage is a
+# slim image containing only the native binary and the handful of shared libraries it
+# actually links — so the published image is ~a few hundred MB, not the multi-GB build
+# environment.
+FROM debian:bookworm-slim AS build
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# System build + runtime dependencies.
+# System build dependencies. autoconf is a depext of the OxCaml compiler; the -dev
+# libraries are depexts of the OCaml packages (libffi for ctypes, etc.).
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        autoconf \
@@ -30,44 +31,44 @@ RUN apt-get update \
        zlib1g-dev \
   && rm -rf /var/lib/apt/lists/*
 
-# Initialize opam (no sandbox: we are already inside a container) and create the
-# OxCaml switch. The OxCaml opam repository is a moving git target — pin it to a
-# specific commit so the build is reproducible. Without the pin, a later build
-# resolves newer bleeding-edge package versions that have drifted from the APIs this
-# code was written against (e.g. bonsai_term_components changing under us).
+# Initialize opam (no sandbox: we are already inside a container) and create the OxCaml
+# switch. The OxCaml opam repository is a moving git target — pin it to a specific commit
+# so the build is reproducible (otherwise a later build resolves newer bleeding-edge
+# package versions that have drifted from the APIs this code was written against).
 RUN opam init --bare --disable-sandboxing -y \
   && opam switch create 5.2.0+ox \
        --repos ox=git+https://github.com/oxcaml/opam-repository.git#dde24fbc07390ada8c41508871d4741e06069241,default -y
 
 WORKDIR /app
 
-# Sources (see .dockerignore for what is excluded).
-COPY dune-project ./
+# Install dependencies first, so this layer is cached unless the dependency set changes.
+# The deps are declared once in dune-project and generated into ahrefs-chat.opam.
+COPY dune-project ahrefs-chat.opam ./
+RUN opam install . --deps-only -y
+
+# Then the sources, and build the release binary.
 COPY lib-chat lib-chat
 COPY lib-client lib-client
 COPY lib-server lib-server
 COPY exe exe
+RUN opam exec -- dune build --profile release exe/main.exe
 
-# Install dependencies, build a release binary, and stage it. (The vendored
-# ocaml-lsp under vendor/ is editor tooling for local development only — it is
-# excluded via .dockerignore and never copied in, so it has no part in this build.)
-RUN opam install -y \
-       async \
-       async_rpc_kernel \
-       async_rpc_websocket \
-       async_websocket \
-       bonsai \
-       bonsai_term \
-       bonsai_term_components \
-       cohttp_async_websocket \
-       core \
-       core_unix \
-       dune \
-       ppx_expect \
-       ppx_jane \
-       uri \
-  && opam exec -- dune build --profile release exe/main.exe \
-  && cp _build/default/exe/main.exe /usr/local/bin/ahrefs-chat
+# --- runtime stage: a slim image with just the binary and the libraries it links ---
+FROM debian:bookworm-slim AS runtime
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# The runtime shared libraries the native binary links (per `ldd`): openssl, ffi, gmp,
+# zlib. (async uses epoll directly, so libev is not linked.)
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+       libffi8 \
+       libgmp10 \
+       libssl3 \
+       zlib1g \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /app/_build/default/exe/main.exe /usr/local/bin/ahrefs-chat
 
 EXPOSE 8080
 

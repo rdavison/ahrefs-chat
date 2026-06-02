@@ -43,7 +43,9 @@ COPY lib-client lib-client
 COPY lib-server lib-server
 COPY exe exe
 
-# Install dependencies, build, and stage the single binary.
+# Install dependencies, build a release binary, and stage it. (The vendored
+# ocaml-lsp under vendor/ is editor tooling for local development only — it is
+# excluded via .dockerignore and never copied in, so it has no part in this build.)
 RUN opam install -y \
        async \
        async_rpc_kernel \
@@ -59,7 +61,7 @@ RUN opam install -y \
        ppx_expect \
        ppx_jane \
        uri \
-  && opam exec -- dune build exe/main.exe \
+  && opam exec -- dune build --profile release exe/main.exe \
   && cp _build/default/exe/main.exe /usr/local/bin/ahrefs-chat
 
 EXPOSE 8080

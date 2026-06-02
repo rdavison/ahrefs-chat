@@ -3,3 +3,5 @@ _opam/
 .git/
 test/
 docs/
+# Vendored ocaml-lsp clone — local editor tooling only, never part of the build.
+vendor/

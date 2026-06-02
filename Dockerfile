@@ -3,7 +3,7 @@
 # Note: this image compiles the OxCaml compiler and the Jane Street dependency
 # tree (bonsai, async, cohttp, ...) from source, so the first build takes a
 # while. It is a single stage on purpose: the native binary links several system
-# shared libraries (openssl, gmp, libev, zlib), and keeping the build image as
+# shared libraries (openssl, gmp, libev, ffi, zlib), and keeping the build image as
 # the runtime image guarantees they are all present.
 FROM debian:bookworm-slim
 
@@ -12,12 +12,14 @@ ENV DEBIAN_FRONTEND=noninteractive
 # System build + runtime dependencies.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
+       autoconf \
        bubblewrap \
        build-essential \
        ca-certificates \
        curl \
        git \
        libev-dev \
+       libffi-dev \
        libgmp-dev \
        libssl-dev \
        m4 \
@@ -29,10 +31,13 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # Initialize opam (no sandbox: we are already inside a container) and create the
-# OxCaml switch from the OxCaml opam repository.
+# OxCaml switch. The OxCaml opam repository is a moving git target — pin it to a
+# specific commit so the build is reproducible. Without the pin, a later build
+# resolves newer bleeding-edge package versions that have drifted from the APIs this
+# code was written against (e.g. bonsai_term_components changing under us).
 RUN opam init --bare --disable-sandboxing -y \
   && opam switch create 5.2.0+ox \
-       --repos ox=git+https://github.com/oxcaml/opam-repository.git,default -y
+       --repos ox=git+https://github.com/oxcaml/opam-repository.git#dde24fbc07390ada8c41508871d4741e06069241,default -y
 
 WORKDIR /app
 
